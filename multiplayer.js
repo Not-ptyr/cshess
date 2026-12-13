@@ -108,6 +108,17 @@ async function fbGet(path) {
   return res.json();
 }
 
+// Normalize sparse Firebase JSON arrays back into full 12x12 grids
+function normalizeSharedGrid(rawGrid, fallbackVal) {
+  return Array.from({ length: BOARD_SIZE }, (_, r) => {
+    const srcRow = rawGrid && rawGrid[r] ? rawGrid[r] : [];
+    return Array.from({ length: BOARD_SIZE }, (_, c) => {
+      const val = srcRow[c];
+      return val !== undefined && val !== null ? val : fallbackVal;
+    });
+  });
+}
+
 function destroyPeerSession() {
   if (net.pollTimerId) {
     clearInterval(net.pollTimerId);
@@ -410,6 +421,7 @@ function initOnlineMatchState(role, oppElo, sharedWalls = null, sharedColors = n
   document.getElementById("editor-screen").style.display = "none";
   document.getElementById("game-screen").style.display = "flex";
   document.getElementById("hud-bar").style.display = "flex";
+  document.getElementById("btn-zoom").textContent = "🔍 Zoom: Tactical (1.35x)";
 
   setupOnlineRound(sharedWalls, sharedColors);
 }
@@ -417,12 +429,14 @@ function initOnlineMatchState(role, oppElo, sharedWalls = null, sharedColors = n
 function setupOnlineRound(sharedWalls = null, sharedColors = null) {
   clearTimers();
   if (sharedWalls) {
+    const cleanWalls = normalizeSharedGrid(sharedWalls, false);
+    const cleanColors = normalizeSharedGrid(sharedColors, null);
     if (net.role === "guest") {
-      state.walls = sharedWalls.slice().reverse().map(r => r.slice().reverse());
-      state.tileColors = (sharedColors || Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null))).slice().reverse().map(r => r.slice().reverse());
+      state.walls = cleanWalls.slice().reverse().map(r => r.slice().reverse());
+      state.tileColors = cleanColors.slice().reverse().map(r => r.slice().reverse());
     } else {
-      state.walls = sharedWalls.map(r => [...r]);
-      state.tileColors = (sharedColors || Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null))).map(r => [...r]);
+      state.walls = cleanWalls;
+      state.tileColors = cleanColors;
     }
   } else {
     generateMap();
@@ -824,6 +838,15 @@ clearPurchases = function() {
   if (state.isOnline && net.myBuyLocked) return;
   _origClearPurchases();
   if (state.isOnline) syncOnlineReadyButton();
+};
+
+const _origToggleZoom = toggleZoom;
+toggleZoom = function() {
+  _origToggleZoom();
+  if (state.isOnline) {
+    renderBoard();
+    renderArrows();
+  }
 };
 
 const _origConfirmBuyPhase = confirmBuyPhase;
