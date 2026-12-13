@@ -108,7 +108,6 @@ async function fbGet(path) {
   return res.json();
 }
 
-// Normalize sparse Firebase JSON arrays back into full 12x12 grids
 function normalizeSharedGrid(rawGrid, fallbackVal) {
   return Array.from({ length: BOARD_SIZE }, (_, r) => {
     const srcRow = rawGrid && rawGrid[r] ? rawGrid[r] : [];
@@ -170,21 +169,36 @@ function hideOpponentReadyBadge() {
   if (badge) badge.style.display = "none";
 }
 
-function syncOnlineReadyButton() {
+function renderOnlineBuySquadBar() {
   if (!state.isOnline || state.phase !== "buy") return;
-  const readyBtn = document.getElementById("btn-ready");
-  if (!readyBtn) return;
-
   const myPieces = state.pieces.filter(p => p.owner === "player");
-  if (net.myBuyLocked) {
-    readyBtn.disabled = true;
-    readyBtn.textContent = "Ready..";
-  } else if (myPieces.length < 5) {
-    readyBtn.disabled = true;
-    readyBtn.textContent = `Deploy ${5 - myPieces.length} More`;
-  } else {
-    readyBtn.disabled = false;
-    readyBtn.textContent = "READY UP!";
+  const rosterBar = document.getElementById("roster-bar");
+  const countEl = document.getElementById("roster-count");
+  if (countEl) countEl.textContent = `${myPieces.length} / 5`;
+
+  if (rosterBar) {
+    rosterBar.innerHTML = "";
+    myPieces.forEach(p => {
+      const def = PIECE_DEFS[p.type];
+      const chip = document.createElement("div");
+      chip.className = "roster-chip";
+      chip.innerHTML = `<span>${def.symbol} ${def.name}</span> ${net.myBuyLocked ? "" : `<button type="button" onclick="refundPiece('${p.id}')">×</button>`}`;
+      rosterBar.appendChild(chip);
+    });
+  }
+
+  const readyBtn = document.getElementById("btn-ready");
+  if (readyBtn) {
+    if (net.myBuyLocked) {
+      readyBtn.disabled = true;
+      readyBtn.textContent = "Ready..";
+    } else if (myPieces.length < 5) {
+      readyBtn.disabled = true;
+      readyBtn.textContent = `Deploy ${5 - myPieces.length} More`;
+    } else {
+      readyBtn.disabled = false;
+      readyBtn.textContent = "READY UP!";
+    }
   }
   updateOpponentReadyBadge();
 }
@@ -338,7 +352,6 @@ function startRoomSyncLoop(code) {
         return;
       }
 
-      // Host detects Guest joining
       if (net.role === "host" && !matchBooted && room.status === "starting" && room.guestElo) {
         matchBooted = true;
         net.oppElo = room.guestElo;
@@ -351,14 +364,12 @@ function startRoomSyncLoop(code) {
         return;
       }
 
-      // Guest detects Host uploading the arena
       if (net.role === "guest" && !matchBooted && room.status === "live" && room.walls) {
         matchBooted = true;
         initOnlineMatchState("guest", room.hostElo, room.walls, room.tileColors, room.mods);
         return;
       }
 
-      // Sync Opponent Ready status during Buy Phase
       if (matchBooted && state.phase === "buy" && !net.oppBuyLocked && room.buyReady) {
         const oppRole = net.role === "host" ? "guest" : "host";
         const oppBuy = room.buyReady[oppRole];
@@ -372,7 +383,6 @@ function startRoomSyncLoop(code) {
         }
       }
 
-      // Process new opponent events in sequence order
       if (matchBooted && room.events) {
         const oppRole = net.role === "host" ? "guest" : "host";
         const oppEvents = Object.values(room.events)
@@ -385,7 +395,7 @@ function startRoomSyncLoop(code) {
         }
       }
     } catch (e) {}
-  }, 550);
+  }, 600);
 }
 
 function getOnlineTurnLimit() {
@@ -492,7 +502,7 @@ function setupOnlineRound(sharedWalls = null, sharedColors = null) {
   addLog(`🌐 Round ${state.currentRound} • Online 1v1 (${net.oppElo} Elo) • ${formatActiveModsLabel(state.mods)}`, "log-sys");
   updateOnlineHUD();
   renderShop();
-  syncOnlineReadyButton();
+  renderOnlineBuySquadBar();
   renderBoard();
   renderArrows();
   focusCameraOn(BOARD_SIZE - 2, BOARD_SIZE / 2);
@@ -812,32 +822,63 @@ function updateOnlineHUD() {
   document.getElementById("hud-points").textContent = `💰 ${state.playerPoints} PTS`;
 }
 
-// Keep READY UP! & Ready.. labels synced whenever shop/board updates in Online mode
+// Fast local-first deployment & instant Squad Bar updates
 const _origRenderShop = renderShop;
 renderShop = function() {
   _origRenderShop();
-  if (state.isOnline) syncOnlineReadyButton();
+  if (state.isOnline) renderOnlineBuySquadBar();
 };
 
 const _origDeployBuyPiece = deployBuyPiece;
 deployBuyPiece = function(r, c) {
-  if (state.isOnline && net.myBuyLocked) return;
-  _origDeployBuyPiece(r, c);
-  if (state.isOnline) syncOnlineReadyButton();
+  if (!state.isOnline) return _origDeployBuyPiece(r, c);
+  if (state.phase !== "buy" || net.myBuyLocked) return;
+  if (r < BOARD_SIZE - 2) return addLog("Deploy your pieces in the blue bottom rows!", "log-sys");
+  if (state.walls[r][c] || getPieceAt(r, c)) return;
+
+  const myPieces = state.pieces.filter(p => p.owner === "player");
+  if (myPieces.length >= 5) return;
+
+  const def = PIECE_DEFS[state.selectedShopType];
+  if (!def || state.playerPoints < def.cost) return;
+
+  state.playerPoints -= def.cost;
+  const np = {
+    id: "p_" + Math.random().toString(36).slice(2, 8),
+    owner: "player",
+    type: state.selectedShopType,
+    r,
+    c,
+    reachedEnd: false
+  };
+  state.pieces.push(np);
+  state.spectatedPieceId = np.id;
+  if (state.playerPoints < PIECE_DEFS[state.selectedShopType].cost) state.selectedShopType = "pawn";
+
+  updateOnlineHUD();
+  renderShop();
+  renderOnlineBuySquadBar();
+  renderBoard();
 };
 
 const _origRefundPiece = refundPiece;
 refundPiece = function(id) {
   if (state.isOnline && net.myBuyLocked) return;
   _origRefundPiece(id);
-  if (state.isOnline) syncOnlineReadyButton();
+  if (state.isOnline) {
+    updateOnlineHUD();
+    renderOnlineBuySquadBar();
+  }
 };
 
 const _origClearPurchases = clearPurchases;
 clearPurchases = function() {
   if (state.isOnline && net.myBuyLocked) return;
   _origClearPurchases();
-  if (state.isOnline) syncOnlineReadyButton();
+  if (state.isOnline) {
+    updateOnlineHUD();
+    renderOnlineBuySquadBar();
+  }
 };
 
 const _origToggleZoom = toggleZoom;
@@ -856,7 +897,7 @@ confirmBuyPhase = function() {
   if (myPieces.length < 5 || net.myBuyLocked) return;
 
   net.myBuyLocked = true;
-  syncOnlineReadyButton();
+  renderOnlineBuySquadBar();
   addLog("🔒 You are Ready! Waiting for opponent...", "log-sys");
 
   const payload = {
