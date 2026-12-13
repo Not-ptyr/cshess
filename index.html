@@ -324,7 +324,7 @@
               <input type="checkbox" id="opt-rapid" onchange="syncModifierUI()" />
               <div>
                 <div class="mod-title">⚡ Rapid (3x Elo)</div>
-                <div class="mod-desc"><strong>1:00 clock</strong> (+5s/move). Unlimited moves while bot thinks 3–10s!</div>
+                <div class="mod-desc"><strong>1:00 clock</strong> (+5s/move). Pauses while bot thinks (Mitten moves instantly!).</div>
               </div>
             </label>
           </div>
@@ -1004,14 +1004,14 @@
       state.phase = "play"; state.turn = "player";
       document.getElementById("buy-panel").style.display = "none";
       document.getElementById("combat-panel").style.display = "flex";
-      document.getElementById("phase-text").textContent = state.mods.rapid ? "RAPID LIVE: Unlimited Moves!" : "LIVE ROUND: Eliminate Enemy Squad";
+      document.getElementById("phase-text").textContent = state.mods.rapid ? "RAPID LIVE: 1:00 (+5s/move)" : "LIVE ROUND: Eliminate Enemy Squad";
       document.getElementById("turn-indicator").textContent = state.isLocal ? "P1 TURN (BLUE)" : "YOUR TURN";
       document.getElementById("turn-indicator").style.color = "var(--accent-green)";
       document.getElementById("tab-btn-menu").textContent = "🎯 Squad & Status";
       switchMobileGameTab("board");
 
-      if (state.mods.rapid) startRapidClockAndBotLoop();
-      addLog("Round LIVE!", "log-sys");
+      if (state.mods.rapid) startRapidClock();
+      addLog(state.mods.rapid ? "⚡ RAPID LIVE! Your clock ticks only on your turn (+5s/move)." : "Round LIVE!", "log-sys");
       updateHUD(); updateVisionBanner(); renderSquadQuickBar(); renderBoard(); updateCameraToSpectated();
     }
 
@@ -1040,21 +1040,25 @@
     function updateClockDisplay() {
       const el = document.getElementById("hud-clock"); if (!el) return;
       const s = Math.max(0, state.rapidSeconds);
-      el.textContent = `⏱️ ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-      el.style.color = s <= 12 ? "var(--accent-red)" : "var(--accent-green)";
+      const paused = state.phase === "play" && state.turn !== "player" && !state.isLocal;
+      el.textContent = `${paused ? "⏸️" : "⏱️"} ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      el.style.color = paused ? "var(--text-muted)" : (s <= 12 ? "var(--accent-red)" : "var(--accent-green)");
     }
-    function startRapidClockAndBotLoop() {
+
+    function startRapidClock() {
       clearTimers();
+      updateClockDisplay();
       state.rapidTimerId = setInterval(() => {
         if (state.phase !== "play") return;
-        state.rapidSeconds--; updateClockDisplay();
-        if (state.rapidSeconds <= 0) { addLog("⏱️ TIME EXPIRED!", "log-kill"); endRound("loss"); }
+        // Only tick down while it is strictly the player's turn to move
+        if (!state.isLocal && state.turn !== "player") return;
+        state.rapidSeconds--;
+        updateClockDisplay();
+        if (state.rapidSeconds <= 0) {
+          addLog("⏱️ TIME EXPIRED!", "log-kill");
+          endRound("loss");
+        }
       }, 1000);
-      if (!state.isLocal) scheduleRapidBotMove();
-    }
-    function scheduleRapidBotMove() {
-      if (state.phase !== "play" || !state.mods.rapid || state.isLocal) return;
-      state.botTimeoutId = setTimeout(() => { if (state.phase === "play") { botTakeTurn(true); scheduleRapidBotMove(); } }, 3000 + Math.floor(Math.random() * 7001));
     }
 
     function saveTrainerSnapshot() {
@@ -1063,11 +1067,12 @@
     }
     function undoTrainerMove() {
       if (!state.mods.trainer || state.phase !== "play" || state.undoStack.length === 0) return;
-      if (state.botTimeoutId && !state.mods.rapid) { clearTimeout(state.botTimeoutId); state.botTimeoutId = null; }
+      if (state.botTimeoutId) { clearTimeout(state.botTimeoutId); state.botTimeoutId = null; }
       const snap = JSON.parse(state.undoStack.pop());
       Object.assign(state, snap, { selectedPieceId: null, validMoves: [], turn: "player" });
       document.getElementById("turn-indicator").textContent = "YOUR TURN";
       document.getElementById("turn-indicator").style.color = "var(--accent-green)";
+      if (state.mods.rapid) updateClockDisplay();
       addLog("↩️ Trainer: Move undone.", "log-sys");
       updateVisionBanner(); renderSquadQuickBar(); renderBoard(); updateCameraToSpectated();
     }
@@ -1168,7 +1173,9 @@
     function handleCellClick(r, c) {
       if (state.arrows.length > 0 || state.highlights.length > 0) clearAnnotations();
       if (state.phase === "buy") return deployBuyPiece(r, c);
-      if (state.phase !== "play" || (!state.isLocal && !state.mods.rapid && state.turn !== "player")) return;
+      // Strictly block player clicks when it is not their turn (including during Rapid!)
+      if (state.phase !== "play" || (!state.isLocal && state.turn !== "player")) return;
+
       const move = state.validMoves.find(m => m.r === r && m.c === c);
       if (move && state.selectedPieceId) { const p = state.pieces.find(x => x.id === state.selectedPieceId); if (p) executeMove(p, move); return; }
       const clicked = getPieceAt(r, c), ctrl = state.isLocal ? state.turn : "player";
@@ -1176,7 +1183,7 @@
       else { state.selectedPieceId = null; state.validMoves = []; renderBoard(); }
     }
 
-    function executeMove(piece, move, isRapidBot = false) {
+    function executeMove(piece, move) {
       if (piece.owner === "player") saveTrainerSnapshot();
       const target = getPieceAt(move.r, move.c), fromR = piece.r, fromC = piece.c;
 
@@ -1205,7 +1212,7 @@
       }
       if (piece.owner === "player") {
         evaluateTrainerMove(piece, target, move.r, move.c);
-        if (state.mods.rapid) { state.rapidSeconds += 5; updateClockDisplay(); }
+        if (state.mods.rapid) state.rapidSeconds += 5;
       }
       if (piece.owner === "player" || state.isLocal) { state.spectatedPieceId = piece.id; state.deathMarker = null; state.lastMove = { fromR, fromC, toR: move.r, toC: move.c }; }
       else state.lastMove = null;
@@ -1214,13 +1221,27 @@
       updateVisionBanner(); renderSquadQuickBar(); renderBoard(); updateCameraToSpectated();
       if (checkRoundEnd()) return;
 
-      if (state.mods.rapid && !state.isLocal) { if (piece.owner === "player") { state.turnCount++; document.getElementById("move-counter").textContent = `Moves: ${state.turnCount}`; } return; }
+      // Strict alternating turns in all modes (including Rapid)
       if (state.turn === "player") {
         state.turn = "bot";
-        if (state.isLocal) { document.getElementById("turn-indicator").textContent = "P2 TURN (ORANGE)"; renderSquadQuickBar(); }
-        else { document.getElementById("turn-indicator").textContent = "BOT THINKING..."; state.botTimeoutId = setTimeout(() => botTakeTurn(false), 450); }
+        if (state.mods.rapid) updateClockDisplay();
+        if (state.isLocal) {
+          document.getElementById("turn-indicator").textContent = "P2 TURN (ORANGE)";
+          document.getElementById("turn-indicator").style.color = "var(--accent-t)";
+          renderSquadQuickBar();
+        } else {
+          document.getElementById("turn-indicator").textContent = "BOT THINKING...";
+          document.getElementById("turn-indicator").style.color = "var(--accent-t)";
+          // Mitten moves nearly instantaneously (120ms) on Rapid; other bots take 1.2s–2.8s on Rapid or 450ms normally
+          const thinkMs = state.mods.rapid
+            ? (state.botProfile === "mitten" ? 120 : 1200 + Math.floor(Math.random() * 1600))
+            : (state.botProfile === "mitten" ? 250 : 450);
+          state.botTimeoutId = setTimeout(() => botTakeTurn(), thinkMs);
+        }
       } else {
-        state.turn = "player"; state.turnCount++;
+        state.turn = "player";
+        state.turnCount++;
+        if (state.mods.rapid) updateClockDisplay();
         document.getElementById("turn-indicator").textContent = state.isLocal ? "P1 TURN (BLUE)" : "YOUR TURN";
         document.getElementById("turn-indicator").style.color = "var(--accent-green)";
         document.getElementById("move-counter").textContent = `Turn ${state.turnCount}`;
@@ -1228,8 +1249,8 @@
       }
     }
 
-    function botTakeTurn(isRapid = false) {
-      if (state.phase !== "play" || (!isRapid && (state.turn !== "bot" || state.isLocal))) return;
+    function botTakeTurn() {
+      if (state.phase !== "play" || state.turn !== "bot" || state.isLocal) return;
       const bots = state.pieces.filter(p => p.owner === "bot"); if (bots.length === 0) return;
       const vis = state.botProfile === "mitten" ? null : computeVisibility("bot");
       const actions = [];
@@ -1245,9 +1266,9 @@
         sc += (state.botProfile === "ptyr" ? m.r * 1.6 : 0) + (12 - (Math.abs(5.5 - m.r) + Math.abs(5.5 - m.c))) * 0.45;
         actions.push({ piece: p, move: m, score: sc });
       }
-      if (actions.length === 0) { if (!isRapid) endRound("tie"); return; }
+      if (actions.length === 0) { endRound("tie"); return; }
       actions.sort((a, b) => b.score - a.score);
-      executeMove(actions[0].piece, actions[0].move, isRapid);
+      executeMove(actions[0].piece, actions[0].move);
     }
 
     function isSquareDefendedBySide(tr, tc, owner) {
