@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>CSHess - Tactical Fog-of-War Chess</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -123,10 +123,7 @@
       </div>
 
       <div class="map-maker-bar" style="flex-direction:column; align-items:stretch; gap:6px;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div style="font-weight:800; font-size:0.8rem; color:var(--text-main);">🤖 Custom Bots Roster (Scrollable)</div>
-          <div style="font-size:0.68rem; color:var(--text-muted);">Challenge special bosses</div>
-        </div>
+        <div style="font-weight:800; font-size:0.8rem; color:var(--text-main);">🤖 Custom Bots Roster</div>
         <div id="custom-bots-list" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px;"></div>
       </div>
 
@@ -148,15 +145,20 @@
     </section>
 
     <section id="editor-screen">
-      <div class="board-wrapper">
+      <div class="mobile-tab-bar">
+        <button class="mobile-tab-btn active" id="ed-tab-board" onclick="switchMobileEditorTab('board')">🗺️ Full Board</button>
+        <button class="mobile-tab-btn" id="ed-tab-tools" onclick="switchMobileEditorTab('tools')">🛠️ Map Tools</button>
+      </div>
+
+      <div class="board-wrapper" id="editor-board-pane">
         <div class="board-topbar">
-          <div class="phase-indicator">MAP MAKER: Click or drag to Build / Destroy / Paint</div>
+          <div class="phase-indicator">MAP MAKER: Tap or drag to Build / Destroy / Paint</div>
           <div style="font-size: 0.69rem; color: var(--text-muted);">Dashed border = Solid Wall</div>
         </div>
         <div class="editor-viewport"><div class="board-grid" id="editor-grid"></div></div>
       </div>
 
-      <div class="side-panel">
+      <div class="side-panel" id="editor-tools-pane">
         <div class="panel-title">
           <span>🛠️ Map Tools &amp; JSON</span>
           <button class="btn btn-secondary" style="padding: 2px 7px; font-size: 0.7rem;" onclick="closeMapEditor()">Back</button>
@@ -194,8 +196,13 @@
     </section>
 
     <section id="game-screen">
+      <div class="mobile-tab-bar">
+        <button class="mobile-tab-btn active" id="tab-btn-board" onclick="switchMobileGameTab('board')">♟️ Full Board</button>
+        <button class="mobile-tab-btn" id="tab-btn-menu" onclick="switchMobileGameTab('menu')">🛒 Buy Menu</button>
+      </div>
+
       <div class="game-top-row">
-        <div class="board-wrapper">
+        <div class="board-wrapper" id="pane-board">
           <div class="board-topbar">
             <div class="phase-indicator" id="phase-text">BUY PHASE: Deploy all 5 pieces</div>
             <div class="camera-controls">
@@ -212,7 +219,7 @@
           </div>
         </div>
 
-        <div class="side-panel">
+        <div class="side-panel" id="pane-menu">
           <div id="buy-panel">
             <div class="panel-title">
               <span id="buy-panel-heading">🛒 Buy Menu (Must Deploy 5)</span>
@@ -253,7 +260,7 @@
       </div>
 
       <div class="bottom-log-bar">
-        <div class="panel-title" style="font-size: 0.75rem; padding-bottom: 2px;">
+        <div class="panel-title" style="font-size: 0.73rem; padding-bottom: 2px;">
           <span>📡 Combat Feed</span>
           <span id="move-counter" style="font-size: 0.68rem; color: var(--text-muted);">Turn 1</span>
         </div>
