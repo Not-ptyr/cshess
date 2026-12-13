@@ -13,7 +13,8 @@ let net = {
   syncedMods: { trainer: false, rapid: false, infinite: false },
   pollTimerId: null,
   lastProcessedEventSeq: 0,
-  eventSeqCounter: 0
+  eventSeqCounter: 0,
+  combatStartedForRound: 0
 };
 
 function getOnlineElo() {
@@ -118,6 +119,63 @@ function destroyPeerSession() {
   net.oppPendingPieces = [];
   net.lastProcessedEventSeq = 0;
   net.eventSeqCounter = 0;
+  net.combatStartedForRound = 0;
+  hideOpponentReadyBadge();
+}
+
+function updateOpponentReadyBadge() {
+  const buyFooter = document.querySelector("#buy-panel .buy-footer");
+  if (!buyFooter) return;
+
+  let badge = document.getElementById("online-opp-ready-badge");
+  if (!state.isOnline || state.phase !== "buy") {
+    if (badge) badge.style.display = "none";
+    return;
+  }
+
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "online-opp-ready-badge";
+    badge.style.cssText = "text-align:center; font-size:0.72rem; font-weight:800; padding:4px 6px; border-radius:5px; margin-bottom:5px; border:1px solid var(--border);";
+    buyFooter.insertBefore(badge, buyFooter.firstChild);
+  }
+
+  badge.style.display = "block";
+  if (net.oppBuyLocked) {
+    badge.style.color = "var(--accent-green)";
+    badge.style.borderColor = "rgba(63,185,80,0.55)";
+    badge.style.background = "rgba(63,185,80,0.14)";
+    badge.textContent = "✅ Opponent Ready!";
+  } else {
+    badge.style.color = "var(--accent-t)";
+    badge.style.borderColor = "rgba(240,136,62,0.5)";
+    badge.style.background = "rgba(240,136,62,0.12)";
+    badge.textContent = "⏳ Opponent: Not Ready yet...";
+  }
+}
+
+function hideOpponentReadyBadge() {
+  const badge = document.getElementById("online-opp-ready-badge");
+  if (badge) badge.style.display = "none";
+}
+
+function syncOnlineReadyButton() {
+  if (!state.isOnline || state.phase !== "buy") return;
+  const readyBtn = document.getElementById("btn-ready");
+  if (!readyBtn) return;
+
+  const myPieces = state.pieces.filter(p => p.owner === "player");
+  if (net.myBuyLocked) {
+    readyBtn.disabled = true;
+    readyBtn.textContent = "Ready..";
+  } else if (myPieces.length < 5) {
+    readyBtn.disabled = true;
+    readyBtn.textContent = `Deploy ${5 - myPieces.length} More`;
+  } else {
+    readyBtn.disabled = false;
+    readyBtn.textContent = "READY UP!";
+  }
+  updateOpponentReadyBadge();
 }
 
 async function openOnlineLobby(autoJoinCode = null) {
@@ -215,7 +273,6 @@ async function connectToRoomCode(targetCode) {
       return;
     }
 
-    // Clean up our own unused host lobby if we had one open
     if (net.roomCode && net.role === "host") {
       fbPut(`rooms/${net.roomCode}`, null).catch(() => {});
     }
@@ -283,15 +340,29 @@ function startRoomSyncLoop(code) {
         return;
       }
 
-      // Guest detects Host uploading the arena (including Custom Maps!)
+      // Guest detects Host uploading the arena
       if (net.role === "guest" && !matchBooted && room.status === "live" && room.walls) {
         matchBooted = true;
         initOnlineMatchState("guest", room.hostElo, room.walls, room.tileColors, room.mods);
         return;
       }
 
+      // Sync Opponent Ready status during Buy Phase
+      if (matchBooted && state.phase === "buy" && !net.oppBuyLocked && room.buyReady) {
+        const oppRole = net.role === "host" ? "guest" : "host";
+        const oppBuy = room.buyReady[oppRole];
+        if (oppBuy && oppBuy.round === state.currentRound && Array.isArray(oppBuy.pieces)) {
+          net.oppBuyLocked = true;
+          net.oppPendingPieces = oppBuy.pieces;
+          net.oppPendingPoints = oppBuy.remainingPoints ?? 15;
+          updateOpponentReadyBadge();
+          addLog("✅ Opponent is Ready!", "log-sys");
+          tryStartOnlineCombat();
+        }
+      }
+
       // Process new opponent events in sequence order
-      if (room.events) {
+      if (matchBooted && room.events) {
         const oppRole = net.role === "host" ? "guest" : "host";
         const oppEvents = Object.values(room.events)
           .filter(ev => ev && ev.sender === oppRole && ev.seq > net.lastProcessedEventSeq)
@@ -317,6 +388,7 @@ function initOnlineMatchState(role, oppElo, sharedWalls = null, sharedColors = n
   net.myBuyLocked = false;
   net.oppBuyLocked = false;
   net.oppPendingPieces = [];
+  net.combatStartedForRound = 0;
   if (syncedMods) net.syncedMods = { ...syncedMods };
 
   state = {
@@ -364,6 +436,8 @@ function setupOnlineRound(sharedWalls = null, sharedColors = null) {
   state.buySide = "player";
   state.turn = "player";
   state.turnCount = 1;
+  state.maxDeployPieces = 5;
+  state.minDeployPieces = 5;
   state.pieces = [];
   state.playerRosterHistory = [];
   state.botRosterHistory = [];
@@ -404,6 +478,7 @@ function setupOnlineRound(sharedWalls = null, sharedColors = null) {
   addLog(`🌐 Round ${state.currentRound} • Online 1v1 (${net.oppElo} Elo) • ${formatActiveModsLabel(state.mods)}`, "log-sys");
   updateOnlineHUD();
   renderShop();
+  syncOnlineReadyButton();
   renderBoard();
   renderArrows();
   focusCameraOn(BOARD_SIZE - 2, BOARD_SIZE / 2);
@@ -413,11 +488,15 @@ function handleNetPacket(msg) {
   if (!msg || !msg.type) return;
 
   if (msg.type === "BUY_READY") {
-    net.oppBuyLocked = true;
-    net.oppPendingPieces = msg.pieces || [];
-    net.oppPendingPoints = msg.remainingPoints ?? 15;
-    addLog("✅ Opponent locked in their 5 pieces!", "log-sys");
-    tryStartOnlineCombat();
+    if (msg.round && msg.round !== state.currentRound) return;
+    if (!net.oppBuyLocked) {
+      net.oppBuyLocked = true;
+      net.oppPendingPieces = msg.pieces || [];
+      net.oppPendingPoints = msg.remainingPoints ?? 15;
+      updateOpponentReadyBadge();
+      addLog("✅ Opponent is Ready!", "log-sys");
+      tryStartOnlineCombat();
+    }
   } else if (msg.type === "MOVE") {
     applyRemoteOpponentMove(msg.fromR, msg.fromC, msg.toR, msg.toC);
   } else if (msg.type === "UNDO_SYNC") {
@@ -471,15 +550,22 @@ function startOnlineRapidTimer() {
 
 function tryStartOnlineCombat() {
   if (!net.myBuyLocked || !net.oppBuyLocked) return;
+  if (net.combatStartedForRound === state.currentRound) return;
+  net.combatStartedForRound = state.currentRound;
 
+  hideOpponentReadyBadge();
   state.botPoints = net.oppPendingPoints;
+  state.pieces = state.pieces.filter(p => p.owner === "player");
+
   net.oppPendingPieces.forEach(op => {
+    const mr = BOARD_SIZE - 1 - op.r;
+    const mc = BOARD_SIZE - 1 - op.c;
     state.pieces.push({
       id: "opp_" + Math.random().toString(36).slice(2, 8),
       owner: "bot",
       type: op.type,
-      r: BOARD_SIZE - 1 - op.r,
-      c: BOARD_SIZE - 1 - op.c,
+      r: mr,
+      c: mc,
       reachedEnd: false
     });
   });
@@ -488,7 +574,7 @@ function tryStartOnlineCombat() {
   const oppPieces = state.pieces.filter(p => p.owner === "bot");
   state.playerRosterHistory = myPieces.map(p => ({ id: p.id, type: p.type, alive: true, deathR: null, deathC: null }));
   state.botRosterHistory = oppPieces.map(p => ({ id: p.id, type: p.type, alive: true, deathR: null, deathC: null }));
-  state.spectatedPieceId = myPieces[0].id;
+  state.spectatedPieceId = myPieces[0] ? myPieces[0].id : null;
   clearAnnotations();
 
   state.phase = "play";
@@ -712,7 +798,34 @@ function updateOnlineHUD() {
   document.getElementById("hud-points").textContent = `💰 ${state.playerPoints} PTS`;
 }
 
-// Intercept core game functions when state.isOnline is active
+// Keep READY UP! & Ready.. labels synced whenever shop/board updates in Online mode
+const _origRenderShop = renderShop;
+renderShop = function() {
+  _origRenderShop();
+  if (state.isOnline) syncOnlineReadyButton();
+};
+
+const _origDeployBuyPiece = deployBuyPiece;
+deployBuyPiece = function(r, c) {
+  if (state.isOnline && net.myBuyLocked) return;
+  _origDeployBuyPiece(r, c);
+  if (state.isOnline) syncOnlineReadyButton();
+};
+
+const _origRefundPiece = refundPiece;
+refundPiece = function(id) {
+  if (state.isOnline && net.myBuyLocked) return;
+  _origRefundPiece(id);
+  if (state.isOnline) syncOnlineReadyButton();
+};
+
+const _origClearPurchases = clearPurchases;
+clearPurchases = function() {
+  if (state.isOnline && net.myBuyLocked) return;
+  _origClearPurchases();
+  if (state.isOnline) syncOnlineReadyButton();
+};
+
 const _origConfirmBuyPhase = confirmBuyPhase;
 confirmBuyPhase = function() {
   if (!state.isOnline) return _origConfirmBuyPhase();
@@ -720,18 +833,17 @@ confirmBuyPhase = function() {
   if (myPieces.length < 5 || net.myBuyLocked) return;
 
   net.myBuyLocked = true;
-  const readyBtn = document.getElementById("btn-ready");
-  if (readyBtn) {
-    readyBtn.disabled = true;
-    readyBtn.textContent = "Waiting for Opponent...";
-  }
-  addLog("🔒 Squad locked in! Waiting for opponent...", "log-sys");
+  syncOnlineReadyButton();
+  addLog("🔒 You are Ready! Waiting for opponent...", "log-sys");
 
-  sendNetPacket({
+  const payload = {
     type: "BUY_READY",
+    round: state.currentRound,
     remainingPoints: state.playerPoints,
     pieces: myPieces.map(p => ({ type: p.type, r: p.r, c: p.c }))
-  });
+  };
+  fbPut(`rooms/${net.roomCode}/buyReady/${net.role}`, payload).catch(() => {});
+  sendNetPacket(payload);
   tryStartOnlineCombat();
 };
 
