@@ -1,9 +1,8 @@
+// Replace this URL if your Firebase Realtime Database uses a regional domain (e.g. .europe-west1.firebasedatabase.app)
+const FIREBASE_DB_URL = "https://cshess-online-default-rtdb.firebaseio.com";
 const ONLINE_ELO_KEY = "cshess_online_elo_v1";
-const ROOM_PREFIX = "cshess-p2p-v1-";
 
 let net = {
-  peer: null,
-  conn: null,
   roomCode: "",
   role: null, // "host" or "guest"
   oppElo: 200,
@@ -11,7 +10,10 @@ let net = {
   oppBuyLocked: false,
   oppPendingPieces: [],
   oppPendingPoints: 15,
-  syncedMods: { trainer: false, rapid: false, infinite: false }
+  syncedMods: { trainer: false, rapid: false, infinite: false },
+  pollTimerId: null,
+  lastProcessedEventSeq: 0,
+  eventSeqCounter: 0
 };
 
 function getOnlineElo() {
@@ -49,7 +51,6 @@ function getOnlineEloMultiplier(mods = net.syncedMods) {
 function calculateOnlineEloDelta(myElo, oppElo, outcome, mods = net.syncedMods) {
   const mult = getOnlineEloMultiplier(mods);
   if (mult === 0) return 0;
-  // Standard K=32 Elo formula scaled by active match modifiers; outcome: 1 = win, 0.5 = tie, 0 = loss
   const expected = 1 / (1 + Math.pow(10, (oppElo - myElo) / 400));
   const rawDelta = Math.round(32 * (outcome - expected) * mult);
   if (outcome === 1) return Math.max(1, rawDelta);
@@ -80,22 +81,46 @@ function setOnlineStatus(msg, color = "var(--accent-gold)") {
   }
 }
 
+async function fbPut(path, data) {
+  const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function fbPatch(path, data) {
+  const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function fbGet(path) {
+  const res = await fetch(`${FIREBASE_DB_URL}/${path}.json`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
 function destroyPeerSession() {
-  if (net.conn) {
-    try { net.conn.close(); } catch (e) {}
-    net.conn = null;
-  }
-  if (net.peer) {
-    try { net.peer.destroy(); } catch (e) {}
-    net.peer = null;
+  if (net.pollTimerId) {
+    clearInterval(net.pollTimerId);
+    net.pollTimerId = null;
   }
   net.role = null;
   net.myBuyLocked = false;
   net.oppBuyLocked = false;
   net.oppPendingPieces = [];
+  net.lastProcessedEventSeq = 0;
+  net.eventSeqCounter = 0;
 }
 
-function openOnlineLobby(autoJoinCode = null) {
+async function openOnlineLobby(autoJoinCode = null) {
   document.getElementById("menu-screen").style.display = "none";
   document.getElementById("editor-screen").style.display = "none";
   document.getElementById("game-screen").style.display = "none";
@@ -103,48 +128,46 @@ function openOnlineLobby(autoJoinCode = null) {
   refreshOnlineEloUI();
   destroyPeerSession();
 
-  if (typeof Peer === "undefined") {
-    setOnlineStatus("⚠️ PeerJS library failed to load. Check internet connection.", "var(--accent-red)");
+  if (autoJoinCode) {
+    document.getElementById("join-room-input").value = autoJoinCode;
+    await connectToRoomCode(autoJoinCode);
     return;
   }
 
   const hostMods = getActiveModifiers();
   net.syncedMods = hostMods;
+  net.role = "host";
 
   const code = generateRoomCode();
   net.roomCode = code;
   document.getElementById("host-room-code").textContent = code;
   const baseUrl = window.location.origin + window.location.pathname;
   document.getElementById("host-invite-link").value = `${baseUrl}#${code}`;
-  setOnlineStatus(`Creating lobby ${code} [${formatActiveModsLabel(hostMods)}]...`, "var(--accent-gold)");
 
-  const peer = new Peer(ROOM_PREFIX + code);
-  net.peer = peer;
+  const mapTag = (typeof customMap !== "undefined" && customMap.enabled) ? " • 🛠️ Custom Map" : "";
+  setOnlineStatus(`Creating global room ${code} [${formatActiveModsLabel(hostMods)}${mapTag}]...`, "var(--accent-gold)");
 
-  peer.on("open", () => {
-    setOnlineStatus(`Lobby ${code} is LIVE! Active Modifiers: ${formatActiveModsLabel(hostMods)}`, "var(--accent-green)");
-    if (autoJoinCode) {
-      document.getElementById("join-room-input").value = autoJoinCode;
-      connectToRoomCode(autoJoinCode);
-    }
-  });
+  try {
+    await fbPut(`rooms/${code}`, {
+      createdAt: Date.now(),
+      status: "waiting",
+      hostElo: getOnlineElo(),
+      guestElo: null,
+      mods: hostMods,
+      isCustomMap: Boolean(typeof customMap !== "undefined" && customMap.enabled)
+    });
 
-  peer.on("connection", incomingConn => {
-    if (net.conn) {
-      incomingConn.close();
-      return;
-    }
-    net.conn = incomingConn;
-    net.role = "host";
-    wireConnectionHandlers(incomingConn);
-  });
-
-  peer.on("error", err => {
-    setOnlineStatus(`Connection notice: ${err.type || err.message}`, "var(--accent-red)");
-  });
+    setOnlineStatus(`Lobby ${code} is LIVE globally! [${formatActiveModsLabel(hostMods)}${mapTag}] — Waiting for opponent...`, "var(--accent-green)");
+    startRoomSyncLoop(code);
+  } catch (err) {
+    setOnlineStatus(`⚠️ Firebase error (${err.message}). Make sure Realtime Database is enabled in Test Mode!`, "var(--accent-red)");
+  }
 }
 
 function closeOnlineLobby() {
+  if (net.roomCode && net.role === "host") {
+    fbPut(`rooms/${net.roomCode}`, null).catch(() => {});
+  }
   destroyPeerSession();
   if (window.location.hash) {
     history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -167,68 +190,120 @@ function copyOnlineInviteLink() {
   input.setSelectionRange(0, input.value.length);
   try { document.execCommand("copy"); } catch (e) {}
   navigator.clipboard?.writeText(input.value).catch(() => {});
-  setOnlineStatus(`🔗 Copied invite link! Send it to your friend.`, "var(--accent-ct)");
+  setOnlineStatus(`🔗 Copied global invite link! Send it to your friend.`, "var(--accent-ct)");
 }
 
-function joinOnlineRoomFromInput() {
+async function joinOnlineRoomFromInput() {
   const raw = (document.getElementById("join-room-input").value || "").trim().toUpperCase().replace(/[^A-Z]/g, "");
   if (raw.length !== 4) {
     setOnlineStatus("Enter a valid 4-letter room code (e.g. QXFG).", "var(--accent-red)");
     return;
   }
-  if (raw === net.roomCode) {
+  if (raw === net.roomCode && net.role === "host") {
     setOnlineStatus("You cannot join your own room code!", "var(--accent-red)");
     return;
   }
-  connectToRoomCode(raw);
+  await connectToRoomCode(raw);
 }
 
-function connectToRoomCode(targetCode) {
-  if (!net.peer || net.peer.destroyed) {
-    openOnlineLobby(targetCode);
-    return;
-  }
-  setOnlineStatus(`Connecting to room ${targetCode}...`, "var(--accent-gold)");
-  const conn = net.peer.connect(ROOM_PREFIX + targetCode, { reliable: true });
-  net.conn = conn;
-  net.role = "guest";
-  wireConnectionHandlers(conn);
-}
-
-function sendNetPacket(payload) {
-  if (net.conn && net.conn.open) {
-    net.conn.send(payload);
-  }
-}
-
-function wireConnectionHandlers(conn) {
-  conn.on("open", () => {
-    setOnlineStatus("Connected! Exchanging Online Elo, modifiers & arena...", "var(--accent-green)");
-    sendNetPacket({ type: "HELLO", elo: getOnlineElo(), role: net.role });
-
-    if (net.role === "host") {
-      const hostMods = getActiveModifiers();
-      net.syncedMods = hostMods;
-      initOnlineMatchState("host", 200, null, null, hostMods);
-      sendNetPacket({
-        type: "START_MATCH",
-        hostElo: getOnlineElo(),
-        mods: hostMods,
-        walls: state.walls,
-        tileColors: state.tileColors
-      });
+async function connectToRoomCode(targetCode) {
+  setOnlineStatus(`Connecting globally to room ${targetCode}...`, "var(--accent-gold)");
+  try {
+    const room = await fbGet(`rooms/${targetCode}`);
+    if (!room || room.status !== "waiting") {
+      setOnlineStatus(`⚠️ Room ${targetCode} not found or already full!`, "var(--accent-red)");
+      return;
     }
-  });
 
-  conn.on("data", data => handleNetPacket(data));
-
-  conn.on("close", () => {
-    if (state.isOnline && state.phase !== "over") {
-      addLog("🔌 Opponent disconnected from the match!", "log-kill");
-      finishOnlineMatch(true, "Opponent disconnected!");
+    // Clean up our own unused host lobby if we had one open
+    if (net.roomCode && net.role === "host") {
+      fbPut(`rooms/${net.roomCode}`, null).catch(() => {});
     }
     destroyPeerSession();
-  });
+
+    net.roomCode = targetCode;
+    net.role = "guest";
+    net.oppElo = room.hostElo || 200;
+    net.syncedMods = room.mods || { trainer: false, rapid: false, infinite: false };
+
+    await fbPatch(`rooms/${targetCode}`, {
+      status: "starting",
+      guestElo: getOnlineElo()
+    });
+
+    setOnlineStatus(`Joined ${targetCode}! Waiting for Host arena...`, "var(--accent-green)");
+    startRoomSyncLoop(targetCode);
+  } catch (err) {
+    setOnlineStatus(`⚠️ Connection failed (${err.message}). Check Firebase Realtime Database URL.`, "var(--accent-red)");
+  }
+}
+
+async function sendNetPacket(payload) {
+  if (!net.roomCode || !net.role) return;
+  net.eventSeqCounter++;
+  const seq = net.eventSeqCounter;
+  const sender = net.role;
+  try {
+    await fbPut(`rooms/${net.roomCode}/events/${sender}_${seq}`, {
+      ...payload,
+      sender,
+      seq,
+      t: Date.now()
+    });
+  } catch (e) {}
+}
+
+function startRoomSyncLoop(code) {
+  if (net.pollTimerId) clearInterval(net.pollTimerId);
+  let matchBooted = false;
+
+  net.pollTimerId = setInterval(async () => {
+    if (!net.roomCode || net.roomCode !== code) return;
+    try {
+      const room = await fbGet(`rooms/${code}`);
+      if (!room) {
+        if (state.isOnline && state.phase !== "over") {
+          addLog("🔌 Opponent closed the room!", "log-kill");
+          finishOnlineMatch(true, "Opponent disconnected!");
+        }
+        destroyPeerSession();
+        return;
+      }
+
+      // Host detects Guest joining
+      if (net.role === "host" && !matchBooted && room.status === "starting" && room.guestElo) {
+        matchBooted = true;
+        net.oppElo = room.guestElo;
+        initOnlineMatchState("host", net.oppElo, null, null, net.syncedMods);
+        await fbPatch(`rooms/${code}`, {
+          status: "live",
+          walls: state.walls,
+          tileColors: state.tileColors
+        });
+        return;
+      }
+
+      // Guest detects Host uploading the arena (including Custom Maps!)
+      if (net.role === "guest" && !matchBooted && room.status === "live" && room.walls) {
+        matchBooted = true;
+        initOnlineMatchState("guest", room.hostElo, room.walls, room.tileColors, room.mods);
+        return;
+      }
+
+      // Process new opponent events in sequence order
+      if (room.events) {
+        const oppRole = net.role === "host" ? "guest" : "host";
+        const oppEvents = Object.values(room.events)
+          .filter(ev => ev && ev.sender === oppRole && ev.seq > net.lastProcessedEventSeq)
+          .sort((a, b) => a.seq - b.seq);
+
+        for (const ev of oppEvents) {
+          net.lastProcessedEventSeq = ev.seq;
+          handleNetPacket(ev);
+        }
+      }
+    } catch (e) {}
+  }, 550);
 }
 
 function getOnlineTurnLimit() {
@@ -272,10 +347,10 @@ function setupOnlineRound(sharedWalls = null, sharedColors = null) {
   if (sharedWalls) {
     if (net.role === "guest") {
       state.walls = sharedWalls.slice().reverse().map(r => r.slice().reverse());
-      state.tileColors = sharedColors.slice().reverse().map(r => r.slice().reverse());
+      state.tileColors = (sharedColors || Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null))).slice().reverse().map(r => r.slice().reverse());
     } else {
       state.walls = sharedWalls.map(r => [...r]);
-      state.tileColors = sharedColors.map(r => [...r]);
+      state.tileColors = (sharedColors || Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null))).map(r => [...r]);
     }
   } else {
     generateMap();
@@ -337,12 +412,7 @@ function setupOnlineRound(sharedWalls = null, sharedColors = null) {
 function handleNetPacket(msg) {
   if (!msg || !msg.type) return;
 
-  if (msg.type === "HELLO") {
-    net.oppElo = msg.elo || 200;
-    if (state.isOnline) updateOnlineHUD();
-  } else if (msg.type === "START_MATCH") {
-    initOnlineMatchState("guest", msg.hostElo, msg.walls, msg.tileColors, msg.mods);
-  } else if (msg.type === "BUY_READY") {
+  if (msg.type === "BUY_READY") {
     net.oppBuyLocked = true;
     net.oppPendingPieces = msg.pieces || [];
     net.oppPendingPoints = msg.remainingPoints ?? 15;
@@ -505,7 +575,7 @@ function applyRemoteUndo(fromR, fromC, toR, toC, restoredCaptured) {
   }
   if (restoredCaptured) {
     state.pieces.push({
-      id: "p_" + Math.random().toString(36).slice(2, 8),
+      id: "opp_" + Math.random().toString(36).slice(2, 8),
       owner: "player",
       type: restoredCaptured.type,
       r: toR,
@@ -625,6 +695,9 @@ function finishOnlineMatch(playerWon, reasonText, isTie = false) {
   mDesc.textContent = `${reasonText} | ${eloSummary}`;
   mBtn.textContent = "Return to Mode Select";
   mBtn.onclick = () => {
+    if (net.roomCode && net.role === "host") {
+      fbPut(`rooms/${net.roomCode}`, null).catch(() => {});
+    }
     destroyPeerSession();
     exitToMenuClean();
   };
@@ -788,6 +861,9 @@ returnToMenu = function() {
     sendNetPacket({ type: "FORFEIT" });
     finishOnlineMatch(false, "You abandoned the online match!");
     return;
+  }
+  if (net.roomCode && net.role === "host") {
+    fbPut(`rooms/${net.roomCode}`, null).catch(() => {});
   }
   destroyPeerSession();
   exitToMenuClean();
