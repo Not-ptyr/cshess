@@ -101,7 +101,7 @@ function calculateMatchEloLoss(curElo, botElo, modeKey, botCfg, mods) {
 let state = {
   modeKey: "training", isLocal: false, isPuzzled: false, botProfile: null, customBotConfig: null,
   botElo: 100, maxRounds: 3, currentRound: 1, playerScore: 0, botScore: 0, playerPoints: 15, botPoints: 15,
-  maxDeployPieces: 5, minDeployPieces: 5, puzzlePings: [],
+  maxDeployPieces: 5, minDeployPieces: 5, puzzlePings: [], matchStarted: false,
   mods: { trainer: false, rapid: false, infinite: false }, phase: "buy", buySide: "player", turn: "player", turnCount: 1,
   walls: [], tileColors: [], pieces: [], playerRosterHistory: [], botRosterHistory: [],
   roundStats: { player: { pawnsReachedEndCount: 0, earlyRookKillsCount: 0 }, bot: { pawnsReachedEndCount: 0, earlyRookKillsCount: 0 } },
@@ -222,7 +222,7 @@ function startGame(modeKey) {
     botElo: elo, maxRounds: cfg.rounds, currentRound: 1, playerScore: 0, botScore: 0, playerPoints: 15, botPoints: 15,
     maxDeployPieces: cfg.isPuzzled ? 8 : DEFAULT_REQUIRED_PIECES,
     minDeployPieces: cfg.isPuzzled ? 1 : DEFAULT_REQUIRED_PIECES,
-    puzzlePings: [],
+    puzzlePings: [], matchStarted: false,
     mods, phase: "buy", buySide: "player", turn: "player", turnCount: 1,
     walls: [], tileColors: [], pieces: [], playerRosterHistory: [], botRosterHistory: [],
     roundStats: { player: { pawnsReachedEndCount: 0, earlyRookKillsCount: 0 }, bot: { pawnsReachedEndCount: 0, earlyRookKillsCount: 0 } },
@@ -238,7 +238,7 @@ function startGame(modeKey) {
   setupRound();
 }
 
-function returnToMenu() {
+function exitToMenuClean() {
   clearTimers();
   document.getElementById("menu-screen").style.display = "block";
   document.getElementById("editor-screen").style.display = "none";
@@ -246,6 +246,42 @@ function returnToMenu() {
   document.getElementById("hud-bar").style.display = "none";
   document.getElementById("modal-overlay").style.display = "none";
   refreshMenuEloDisplay();
+}
+
+function returnToMenu() {
+  // Quitting after the match has started counts as a match forfeit and applies Elo loss (unless in Puzzled between puzzles)
+  const inActivePlay = state.phase === "play";
+  const midMultiRoundMatch = state.matchStarted && !state.isPuzzled && state.phase !== "over";
+
+  if (!state.isLocal && !state.mods.trainer && (inActivePlay || midMultiRoundMatch)) {
+    clearTimers();
+    state.phase = "over";
+    const cur = getPlayerElo();
+    let loss = 0;
+
+    if (state.isPuzzled) {
+      loss = Math.min(cur - 100, 5);
+    } else {
+      loss = calculateMatchEloLoss(cur, state.botElo, state.modeKey, state.customBotConfig, state.mods);
+    }
+
+    const updated = loss > 0 ? savePlayerElo(cur - loss) : cur;
+    const mRewards = document.getElementById("modal-rewards-list");
+    mRewards.innerHTML = "";
+    mRewards.style.display = "none";
+
+    document.getElementById("modal-title").textContent = "MATCH ABANDONED (FORFEIT)";
+    document.getElementById("modal-desc").textContent = loss > 0
+      ? `You quit after the match started! 📉 -${loss} Elo (New Rating: ${updated} Elo)`
+      : `You quit after the match started (Rating protected at ${cur} Elo).`;
+    const mBtn = document.getElementById("modal-btn");
+    mBtn.textContent = "Return to Mode Select";
+    mBtn.onclick = exitToMenuClean;
+    document.getElementById("modal-overlay").style.display = "flex";
+    return;
+  }
+
+  exitToMenuClean();
 }
 
 /* MAP EDITOR */
@@ -629,7 +665,7 @@ function confirmBuyPhase() {
   state.botRosterHistory = p2.map(p => ({ id: p.id, type: p.type, alive: true, deathR: null, deathC: null }));
   state.spectatedPieceId = p1[0].id; clearAnnotations();
 
-  state.phase = "play"; state.turn = "player";
+  state.phase = "play"; state.turn = "player"; state.matchStarted = true;
   document.getElementById("buy-panel").style.display = "none";
   document.getElementById("combat-panel").style.display = "flex";
   document.getElementById("phase-text").textContent = state.isPuzzled
@@ -1093,7 +1129,7 @@ function endRound(result) {
     }
     mTitle.textContent = won ? "MATCH WON!" : lost ? "MATCH LOST" : "MATCH TIED!";
     mDesc.textContent = `Final Score: ${state.playerScore} - ${state.botScore}${eloNote}`;
-    mBtn.textContent = "Return to Mode Select"; mBtn.onclick = returnToMenu;
+    mBtn.textContent = "Return to Mode Select"; mBtn.onclick = exitToMenuClean;
   } else {
     mTitle.textContent = result === "win" ? `ROUND WON! (+${p1Base + p1Bonus} PTS)` : result === "loss" ? `ROUND LOST (+${p1Base + p1Bonus} PTS)` : `TACTICAL TIE (+${p1Base + p1Bonus} PTS)`;
     mDesc.textContent = `Base: +${p1Base} pts${p1Bonus > 0 ? ` + ${p1Bonus} bonus` : ""} (Total: ${state.playerPoints} pts).`;
