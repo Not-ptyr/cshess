@@ -1,5 +1,5 @@
 let state = {
-  modeKey: "training", isLocal: false, botProfile: "default", customBotConfig: null,
+  modeKey: "training", isLocal: false, botProfile: null, customBotConfig: null,
   botElo: 100, maxRounds: 3, currentRound: 1,
   playerScore: 0, botScore: 0, playerPoints: 15, botPoints: 15,
   mods: { trainer: false, rapid: false, infinite: false },
@@ -12,6 +12,72 @@ let state = {
   arrows: [], highlights: [], rightDragStart: null, rightDragCurrent: null,
   undoStack: [], rapidSeconds: 60, rapidTimerId: null, botTimeoutId: null
 };
+
+let activeMobileGameTab = "board";
+let activeMobileEditorTab = "board";
+
+function isMobileLayout() {
+  return window.innerWidth <= 820;
+}
+
+function switchMobileGameTab(tab) {
+  activeMobileGameTab = tab;
+  const boardPane = document.getElementById("pane-board");
+  const menuPane = document.getElementById("pane-menu");
+  const btnBoard = document.getElementById("tab-btn-board");
+  const btnMenu = document.getElementById("tab-btn-menu");
+  if (!boardPane || !menuPane) return;
+
+  if (!isMobileLayout()) {
+    boardPane.classList.remove("mobile-hidden");
+    menuPane.classList.remove("mobile-hidden");
+    return;
+  }
+
+  if (tab === "board") {
+    boardPane.classList.remove("mobile-hidden");
+    menuPane.classList.add("mobile-hidden");
+    btnBoard?.classList.add("active");
+    btnMenu?.classList.remove("active");
+  } else {
+    boardPane.classList.add("mobile-hidden");
+    menuPane.classList.remove("mobile-hidden");
+    btnMenu?.classList.add("active");
+    btnBoard?.classList.remove("active");
+  }
+}
+
+function switchMobileEditorTab(tab) {
+  activeMobileEditorTab = tab;
+  const boardPane = document.getElementById("editor-board-pane");
+  const toolsPane = document.getElementById("editor-tools-pane");
+  const btnBoard = document.getElementById("ed-tab-board");
+  const btnTools = document.getElementById("ed-tab-tools");
+  if (!boardPane || !toolsPane) return;
+
+  if (!isMobileLayout()) {
+    boardPane.classList.remove("mobile-hidden");
+    toolsPane.classList.remove("mobile-hidden");
+    return;
+  }
+
+  if (tab === "board") {
+    boardPane.classList.remove("mobile-hidden");
+    toolsPane.classList.add("mobile-hidden");
+    btnBoard?.classList.add("active");
+    btnTools?.classList.remove("active");
+  } else {
+    boardPane.classList.add("mobile-hidden");
+    toolsPane.classList.remove("mobile-hidden");
+    btnTools?.classList.add("active");
+    btnBoard?.classList.remove("active");
+  }
+}
+
+window.addEventListener("resize", () => {
+  switchMobileGameTab(activeMobileGameTab);
+  switchMobileEditorTab(activeMobileEditorTab);
+});
 
 function syncModifierUI() {
   const mods = getActiveModifiers();
@@ -46,7 +112,7 @@ function startGame(modeKey) {
   const elo = cfg.minElo === cfg.maxElo ? cfg.minElo : Math.floor(Math.random() * (cfg.maxElo - cfg.minElo + 1)) + cfg.minElo;
 
   state = {
-    modeKey, isLocal: cfg.isLocal, botProfile: "default", customBotConfig: null,
+    modeKey, isLocal: cfg.isLocal, botProfile: null, customBotConfig: null,
     botElo: elo, maxRounds: cfg.rounds, currentRound: 1,
     playerScore: 0, botScore: 0, playerPoints: 15, botPoints: 15, mods,
     phase: "buy", buySide: "player", turn: "player", turnCount: 1,
@@ -134,6 +200,10 @@ function setupRound() {
   document.getElementById("trainer-feedback-banner").style.display = "none";
   document.getElementById("btn-trainer-undo").style.display = state.mods.trainer ? "block" : "none";
 
+  const tabMenuBtn = document.getElementById("tab-btn-menu");
+  if (tabMenuBtn) tabMenuBtn.textContent = "🛒 Buy Menu";
+  switchMobileGameTab("menu");
+
   const clockEl = document.getElementById("hud-clock");
   if (state.mods.rapid) {
     clockEl.style.display = "inline-block";
@@ -147,10 +217,10 @@ function setupRound() {
     document.getElementById("buy-panel-heading").textContent = "🛒 P1 Buy Menu (Deploy 5)";
     addLog(`Round ${state.currentRound} • Local 1v1 (Full Map • No Perks).`, "log-sys");
   } else {
-    const oppName = state.customBotConfig ? state.customBotConfig.name : "Bot";
+    const botLabel = state.customBotConfig ? `${state.customBotConfig.name} (${state.botElo} Elo)` : `Bot: ${state.botElo} Elo`;
     document.getElementById("phase-text").textContent = "BUY PHASE: Deploy all 5 pieces";
     document.getElementById("buy-panel-heading").textContent = "🛒 Buy Menu (Must Deploy 5)";
-    addLog(`Round ${state.currentRound} • ${oppName}: ${state.botElo} Elo.`, "log-sys");
+    addLog(`Round ${state.currentRound} • ${botLabel}.`, "log-sys");
   }
 
   updateHUD();
@@ -196,7 +266,13 @@ function renderShop() {
     const disabled = atMax || budget < def.cost;
     const item = document.createElement("div");
     item.className = `shop-item ${state.selectedShopType === type && !disabled ? "active-buy" : ""} ${disabled ? "disabled" : ""}`;
-    item.onclick = () => { if (!disabled) { state.selectedShopType = type; renderShop(); } };
+    item.onclick = () => {
+      if (!disabled) {
+        state.selectedShopType = type;
+        renderShop();
+        if (isMobileLayout()) switchMobileGameTab("board");
+      }
+    };
     item.innerHTML = `
       <div class="shop-info">
         <div class="shop-icon">${def.symbol}</div>
@@ -253,6 +329,9 @@ function deployBuyPiece(r, c) {
   if (getActiveBuyPoints() < PIECE_DEFS[state.selectedShopType].cost) state.selectedShopType = "pawn";
 
   updateHUD(); renderShop(); renderBoard();
+  if (isMobileLayout() && state.pieces.filter(p => p.owner === state.buySide).length >= REQUIRED_PIECES) {
+    switchMobileGameTab("menu");
+  }
 }
 
 function refundPiece(id) {
@@ -284,6 +363,7 @@ function confirmBuyPhase() {
     document.getElementById("buy-panel-heading").textContent = "🛒 P2 Buy Menu (Deploy 5)";
     addLog("Player 1 locked in! Player 2: Buy & deploy 5 pieces.", "log-sys");
     updateHUD(); renderShop(); renderBoard(); focusCameraOn(1, BOARD_SIZE / 2);
+    switchMobileGameTab("menu");
     return;
   }
 
@@ -303,6 +383,10 @@ function confirmBuyPhase() {
   document.getElementById("phase-text").textContent = state.mods.rapid ? "RAPID LIVE: Unlimited Moves!" : "LIVE ROUND: Eliminate Enemy Squad";
   document.getElementById("turn-indicator").textContent = state.isLocal ? "P1 TURN (BLUE)" : "YOUR TURN";
   document.getElementById("turn-indicator").style.color = "var(--accent-green)";
+
+  const tabMenuBtn = document.getElementById("tab-btn-menu");
+  if (tabMenuBtn) tabMenuBtn.textContent = "🎯 Squad & Status";
+  switchMobileGameTab("board");
 
   if (state.mods.rapid) startRapidClockAndBotLoop();
 
@@ -569,6 +653,7 @@ function selectAndSpectatePiece(pieceId) {
   const def = PIECE_DEFS[piece.type];
   document.getElementById("selected-piece-info").innerHTML = `<strong>${def.symbol} ${def.name}</strong><br>${state.isLocal ? def.noPerkDesc : def.desc}`;
   renderSquadQuickBar(); renderBoard(); updateCameraToSpectated();
+  if (isMobileLayout()) switchMobileGameTab("board");
 }
 
 function handleCellClick(r, c) {
@@ -608,7 +693,7 @@ function executeMove(piece, move, isRapidBotMove = false) {
         state.spectatedPieceId = nextAlive ? nextAlive.id : null;
       }
     }
-    const kLbl = state.isLocal ? (piece.owner === "player" ? "P1's" : "P2's") : (piece.owner === "player" ? "Your" : (state.customBotConfig ? state.customBotConfig.name + "'s" : "Enemy"));
+    const kLbl = state.isLocal ? (piece.owner === "player" ? "P1's" : "P2's") : (piece.owner === "player" ? "Your" : "Enemy");
     const vLbl = state.isLocal ? (target.owner === "player" ? "P1's" : "P2's") : (target.owner === "player" ? "your" : "enemy");
     addLog(`💥 ${kLbl} ${PIECE_DEFS[piece.type].name} captured ${vLbl} ${PIECE_DEFS[target.type].name}!`, "log-kill");
   }
@@ -826,40 +911,32 @@ function endRound(result) {
     const playerWonMatch = state.playerScore > state.botScore;
     const botWonMatch = state.botScore > state.playerScore;
     let eloNote = "";
-
     if (!state.isLocal) {
       const curElo = getPlayerElo();
-      const mult = getEloMultiplier(state.mods);
-
-      if (mult === 0) {
-        eloNote = ` | 🎓 Trainer Mode: 0 Elo change (${curElo} Elo)`;
-      } else if (playerWonMatch) {
-        let gain = calculateModeEloGain(state.modeKey, curElo, state.mods);
-        if (state.customBotConfig) {
-          const bot = state.customBotConfig;
-          let base = 1;
-          if (curElo < bot.capElo) {
-            const progress = Math.max(0, (curElo - 150) / (bot.capElo - 150));
-            base = Math.max(1, Math.round(bot.baseEloReward - (bot.baseEloReward - 1) * progress));
-          }
-          gain = Math.max(1, Math.round(base * mult));
-        }
+      if (playerWonMatch) {
+        const gain = state.customBotConfig
+          ? calculateCustomBotEloGain(state.customBotConfig, curElo, state.mods)
+          : calculateModeEloGain(state.modeKey, curElo, state.mods);
         const updatedElo = savePlayerElo(curElo + gain);
-        eloNote = ` | 🏆 +${gain} Elo! (New Rating: ${updatedElo} Elo)`;
+        eloNote = gain > 0
+          ? ` | 🏆 +${gain} Elo! (New Rating: ${updatedElo} Elo)`
+          : ` | 🎓 Trainer Mode: 0 Elo gained (${curElo} Elo)`;
       } else if (botWonMatch) {
-        const loss = calculateEloLoss(state.modeKey, state.botElo, curElo, state.mods, state.customBotConfig);
-        const updatedElo = savePlayerElo(curElo - loss);
-        const actualDrop = curElo - updatedElo;
-        eloNote = actualDrop > 0
-          ? ` | 📉 -${actualDrop} Elo (New Rating: ${updatedElo} Elo)`
-          : ` | 🛡️ Floor Protected at ${updatedElo} Elo`;
+        const loss = calculateMatchEloLoss(curElo, state.botElo, state.modeKey, state.customBotConfig, state.mods);
+        if (state.mods.trainer) {
+          eloNote = ` | 🎓 Trainer Mode: 0 Elo lost (${curElo} Elo)`;
+        } else if (loss > 0) {
+          const updatedElo = savePlayerElo(curElo - loss);
+          eloNote = ` | 📉 -${loss} Elo (New Rating: ${updatedElo} Elo)`;
+        } else {
+          eloNote = ` | Rating protected at floor (${curElo} Elo)`;
+        }
       } else {
-        eloNote = ` | 🤝 Match Tied: 0 Elo change (${curElo} Elo)`;
+        eloNote = ` | Match Drawn: Rating unchanged (${curElo} Elo)`;
       }
     }
 
-    const oppName = state.customBotConfig ? state.customBotConfig.name.toUpperCase() : "BOT";
-    mTitle.textContent = playerWonMatch ? (state.isLocal ? "PLAYER 1 WINS MATCH!" : "VICTORY! MATCH WON!") : (botWonMatch ? (state.isLocal ? "PLAYER 2 WINS MATCH!" : `DEFEAT! ${oppName} WINS MATCH`) : "MATCH TIED!");
+    mTitle.textContent = playerWonMatch ? (state.isLocal ? "PLAYER 1 WINS MATCH!" : "VICTORY! MATCH WON!") : (botWonMatch ? (state.isLocal ? "PLAYER 2 WINS MATCH!" : "DEFEAT! BOT WINS MATCH") : "MATCH TIED!");
     mDesc.textContent = `Final Score: ${state.playerScore} - ${state.botScore}${eloNote}`;
     mBtn.textContent = "Return to Mode Select";
     mBtn.onclick = returnToMenu;
@@ -896,6 +973,7 @@ function renderSquadQuickBar() {
         if (item.deathR !== null) {
           state.deathMarker = { r: item.deathR, c: item.deathC };
           renderBoard(); focusCameraOn(item.deathR, item.deathC);
+          if (isMobileLayout()) switchMobileGameTab("board");
         }
       };
     }
@@ -994,8 +1072,8 @@ function updateHUD() {
     document.getElementById("hud-b-score").textContent = `P2: ${state.botScore}`;
     document.getElementById("hud-points").textContent = `💰 P1: ${state.playerPoints} | P2: ${state.botPoints}`;
   } else {
-    const oppLabel = state.customBotConfig ? state.customBotConfig.name : cfg.label;
-    document.getElementById("hud-mode").textContent = `${oppLabel} (${state.botElo} Elo)`;
+    const oppTitle = state.customBotConfig ? `${state.customBotConfig.name} (${state.botElo})` : `${cfg.label} (${state.botElo} Elo)`;
+    document.getElementById("hud-mode").textContent = oppTitle;
     document.getElementById("hud-p-score").textContent = `YOU (${getPlayerElo()}): ${state.playerScore}`;
     document.getElementById("hud-b-score").textContent = `${state.customBotConfig ? state.customBotConfig.name.toUpperCase() : "BOT"}: ${state.botScore}`;
     document.getElementById("hud-points").textContent = `💰 ${state.playerPoints} PTS`;
@@ -1004,10 +1082,14 @@ function updateHUD() {
 
 function addLog(msg, cls = "") {
   const box = document.getElementById("combat-log");
+  if (!box) return;
   const entry = document.createElement("div");
   entry.className = `log-entry ${cls}`;
   entry.textContent = msg;
   box.prepend(entry);
+  while (box.children.length > 3) {
+    box.removeChild(box.lastElementChild);
+  }
 }
 
 setupRightClickAnnotations();
