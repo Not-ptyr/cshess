@@ -6,24 +6,37 @@
   <title>CSHess - Tactical Fog-of-War Chess</title>
   <style>
     :root {
-      --bg-dark: #0e1116; --bg-panel: #161b22; --bg-card: #1f2630;
-      --accent-ct: #58a6ff; --accent-t: #f0883e; --accent-gold: #e3b341;
-      --accent-green: #3fb950; --accent-red: #f85149; --accent-purple: #d2a8ff;
-      --text-main: #e6edf3; --text-muted: #8b949e; --border: #30363d;
-      --tile-light: #364152; --tile-dark: #262f3d; --tile-wall: #0b0d11;
+      --bg-dark: #0e1116;
+      --bg-panel: #161b22;
+      --bg-card: #1f2630;
+      --accent-ct: #58a6ff;
+      --accent-t: #f0883e;
+      --accent-gold: #e3b341;
+      --accent-green: #3fb950;
+      --accent-red: #f85149;
+      --text-main: #e6edf3;
+      --text-muted: #8b949e;
+      --border: #30363d;
+      --tile-light: #364152;
+      --tile-dark: #262f3d;
+      --tile-wall: #0b0d11;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
-    html, body { height: 100%; height: 100dvh; width: 100%; overflow: hidden; }
+    html, body { height: 100dvh; width: 100%; overflow: hidden; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg-dark); color: var(--text-main);
-      display: flex; flex-direction: column; align-items: center;
+      background: var(--bg-dark);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
 
     header {
       width: 100%; flex-shrink: 0; background: var(--bg-panel); border-bottom: 1px solid var(--border);
       padding: 4px 12px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px;
+      position: relative; z-index: 20; transform: translateZ(0);
     }
     .logo { font-size: 1.05rem; font-weight: 900; letter-spacing: 1px; display: flex; align-items: center; gap: 5px; }
     .logo span.cs { color: var(--accent-gold); }
@@ -38,113 +51,97 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
     }
 
-    /* MAIN MENU & ONLINE LOBBY */
+    /* Main Menu & Online Lobby */
     #menu-screen, #online-screen { width: 100%; max-width: 980px; max-height: 100%; overflow-y: auto; text-align: center; padding: 4px; }
-    .menu-header-row, .online-top-bar {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;
-    }
+    .menu-header-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
     .hero-title { font-size: clamp(1.3rem, 2.6vh, 1.8rem); font-weight: 900; letter-spacing: 1px; text-align: left; }
-    .hero-sub { color: var(--text-muted); font-size: 0.74rem; text-align: left; }
-    .elo-cluster { display: flex; gap: 6px; flex-wrap: wrap; }
+    .hero-sub { color: var(--text-muted); font-size: 0.75rem; text-align: left; }
+    .elo-group { display: flex; gap: 6px; flex-wrap: wrap; }
     .elo-banner {
       display: inline-flex; align-items: center; gap: 8px; background: var(--bg-panel);
       border: 1px solid var(--accent-gold); border-radius: 7px; padding: 5px 10px;
-      font-size: 0.78rem; font-weight: 800; color: var(--accent-gold);
+      font-size: 0.76rem; font-weight: 800; color: var(--accent-gold);
     }
-    .elo-banner.online-elo { border-color: var(--accent-ct); color: var(--accent-ct); }
 
-    .menu-split {
-      display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(240px, 310px);
-      gap: 9px; margin-bottom: 8px; align-items: stretch;
-    }
-    .mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+    .menu-split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(240px, 310px); gap: 9px; margin-bottom: 8px; align-items: stretch; }
+    .mode-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
     .mode-card {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px;
-      cursor: pointer; transition: border-color 0.15s; display: flex; flex-direction: column; justify-content: space-between; text-align: left;
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      cursor: pointer; transition: transform 0.15s, border-color 0.15s; display: flex; flex-direction: column;
+      justify-content: space-between; text-align: left;
     }
-    .mode-card:hover { border-color: var(--accent-gold); }
-    .mode-card h3 { font-size: 0.9rem; margin-bottom: 2px; }
-    .mode-badge { display: inline-block; font-size: 0.56rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-bottom: 2px; text-transform: uppercase; }
+    .mode-card:hover { transform: translateY(-1px); border-color: var(--accent-gold); }
+    .mode-card h3 { font-size: 0.92rem; margin-bottom: 2px; }
+    .mode-badge { display: inline-block; font-size: 0.57rem; font-weight: 700; padding: 1px 5px; border-radius: 4px; margin-bottom: 3px; text-transform: uppercase; }
     .badge-train { background: rgba(63,185,80,0.2); color: var(--accent-green); }
     .badge-casual { background: rgba(88,166,255,0.2); color: var(--accent-ct); }
     .badge-comp { background: rgba(240,136,62,0.2); color: var(--accent-t); }
-    .badge-local { background: rgba(210,168,255,0.2); color: var(--accent-purple); }
-    .badge-puzzled { background: rgba(248,81,73,0.22); color: var(--accent-red); }
-    .badge-online { background: rgba(88,166,255,0.24); color: var(--accent-ct); }
-    .mode-details { list-style: none; color: var(--text-muted); font-size: 0.69rem; line-height: 1.24; margin-bottom: 5px; }
+    .badge-local { background: rgba(210,168,255,0.2); color: #d2a8ff; }
+    .badge-puzzle { background: rgba(248,81,73,0.22); color: var(--accent-red); }
+    .badge-online { background: rgba(56,189,248,0.22); color: #38bdf8; }
+    .mode-details { list-style: none; color: var(--text-muted); font-size: 0.69rem; line-height: 1.25; margin-bottom: 6px; }
 
-    .mod-bar {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
-      padding: 8px 9px; text-align: left; display: flex; flex-direction: column; justify-content: space-between;
-    }
+    .mod-bar { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; }
     .mod-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 5px; flex: 1; justify-content: center; }
-    .mod-toggle {
-      background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px;
-      cursor: pointer; display: flex; align-items: flex-start; gap: 7px;
-    }
+    .mod-toggle { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; cursor: pointer; display: flex; align-items: flex-start; gap: 7px; }
     .mod-toggle.active { border-color: var(--accent-gold); background: rgba(227,179,65,0.12); }
     .mod-toggle input { margin-top: 2px; accent-color: var(--accent-gold); cursor: pointer; }
     .mod-title { font-size: 0.75rem; font-weight: 800; color: var(--text-main); }
     .mod-desc { font-size: 0.64rem; color: var(--text-muted); line-height: 1.2; }
 
-    .btn {
-      background: var(--accent-gold); color: #0d1117; border: none; padding: 5px 9px; border-radius: 5px;
-      font-weight: 800; font-size: 0.74rem; cursor: pointer; text-align: center;
+    /* Online 1v1 Lobby Box */
+    .online-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; text-align: left; }
+    .online-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 9px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .room-code-display {
+      font-family: monospace; font-size: 2rem; font-weight: 900; letter-spacing: 6px; text-align: center;
+      background: var(--bg-dark); border: 1px dashed var(--accent-gold); color: var(--accent-gold);
+      padding: 8px; border-radius: 8px; user-select: text;
     }
+    .room-input {
+      font-family: monospace; font-size: 1.35rem; font-weight: 800; letter-spacing: 4px; text-align: center;
+      text-transform: uppercase; background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--border);
+      border-radius: 6px; padding: 7px; width: 100%; user-select: text;
+    }
+    .link-input {
+      width: 100%; background: var(--bg-dark); color: var(--text-muted); border: 1px solid var(--border);
+      border-radius: 5px; padding: 5px 7px; font-size: 0.72rem; font-family: monospace; user-select: text;
+    }
+
+    .btn { background: var(--accent-gold); color: #0d1117; border: none; padding: 5px 9px; border-radius: 5px; font-weight: 800; font-size: 0.74rem; cursor: pointer; text-align: center; }
     .btn:hover:not(:disabled) { opacity: 0.9; }
     .btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .btn-secondary { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); }
     .btn-danger { background: var(--accent-red); color: #fff; }
     .btn-green { background: var(--accent-green); color: #0d1117; }
-    .btn-blue { background: var(--accent-ct); color: #0d1117; }
 
     .map-maker-bar, .rules-box {
       background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
-      padding: 6px 10px; margin-bottom: 7px; text-align: left; font-size: 0.69rem; color: var(--text-muted); line-height: 1.25;
+      padding: 6px 10px; margin-bottom: 7px; text-align: left; font-size: 0.7rem; color: var(--text-muted); line-height: 1.28;
     }
     .map-maker-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
     .rules-box strong { color: var(--text-main); }
 
-    /* ONLINE LOBBY STYLES */
-    .online-status-pill {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px;
-      font-size: 0.74rem; font-weight: 700; color: var(--accent-gold); margin-bottom: 10px; text-align: left;
+    /* Shared Board & Side Panel */
+    #editor-screen, #game-screen { width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+    .board-wrapper {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden;
     }
-    .online-cards-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
-    .online-box {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 9px; padding: 12px;
-      display: flex; flex-direction: column; justify-content: space-between; text-align: left;
-    }
-    .room-code-display {
-      font-family: monospace; font-size: 2rem; font-weight: 900; letter-spacing: 6px;
-      color: var(--accent-gold); background: var(--bg-dark); border: 1px dashed var(--accent-gold);
-      border-radius: 7px; padding: 8px 12px; text-align: center; user-select: text;
-    }
-    .invite-link-box {
-      width: 100%; margin-top: 4px; background: var(--bg-dark); color: var(--text-main);
-      border: 1px solid var(--border); border-radius: 5px; padding: 5px 8px; font-family: monospace; font-size: 0.7rem; user-select: text;
-    }
-    .join-code-input {
-      width: 100%; background: var(--bg-dark); color: var(--accent-ct); border: 1px solid var(--accent-ct);
-      border-radius: 7px; padding: 8px 12px; font-family: monospace; font-size: 1.5rem; font-weight: 900;
-      letter-spacing: 5px; text-align: center; text-transform: uppercase; user-select: text;
-    }
-
-    /* SHARED BOARD & PANEL STYLES */
-    #game-screen { width: 100%; height: 100%; min-height: 0; flex-direction: column; gap: 6px; overflow: hidden; }
-    #editor-screen { width: 100%; height: 100%; min-height: 0; gap: 8px; overflow: hidden; }
-    .board-wrapper { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 9px; padding: 6px 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; min-width: 0; overflow: hidden; }
-    .board-topbar { width: 100%; flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; flex-wrap: wrap; gap: 4px; }
-    .phase-indicator { font-weight: 800; font-size: 0.73rem; padding: 2px 6px; border-radius: 4px; background: rgba(227,179,65,0.15); color: var(--accent-gold); border: 1px solid rgba(227,179,65,0.4); }
+    .board-topbar { width: 100%; flex-shrink: 0; display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; flex-wrap: wrap; gap: 4px; position: relative; z-index: 12; }
+    .phase-indicator { font-weight: 800; font-size: 0.74rem; padding: 2px 6px; border-radius: 4px; background: rgba(227,179,65,0.15); color: var(--accent-gold); border: 1px solid rgba(227,179,65,0.4); }
     .camera-controls { display: flex; gap: 4px; align-items: center; }
-    .camera-controls button { padding: 2px 6px; font-size: 0.68rem; }
+    .camera-controls button { padding: 2px 6px; font-size: 0.69rem; }
 
-    .viewport, .editor-viewport { background: #080a0d; border: 2px solid var(--border); border-radius: 7px; overflow: hidden; position: relative; touch-action: none; margin: auto; aspect-ratio: 1 / 1; }
-    .board-transform-layer { width: 100%; height: 100%; position: relative; transform-origin: center center; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .viewport, .editor-viewport {
+      height: min(100%, calc(100dvh - 154px)); max-width: 100%; aspect-ratio: 1 / 1;
+      background: #080a0d; border: 2px solid var(--border); border-radius: 7px; overflow: hidden; position: relative; touch-action: none; margin: auto;
+    }
+    .editor-viewport { height: min(100%, calc(100dvh - 96px)); }
+    .board-transform-layer { width: 100%; height: 100%; position: relative; transform-origin: center center; transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform; }
     .board-grid { display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: repeat(12, 1fr); width: 100%; height: 100%; }
     #arrow-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 6; }
 
-    .cell { position: relative; display: flex; align-items: center; justify-content: center; font-size: clamp(0.95rem, 2.4vh, 1.6rem); cursor: pointer; border: 0.5px solid rgba(255,255,255,0.04); }
+    .cell { position: relative; display: flex; align-items: center; justify-content: center; font-size: clamp(0.95rem, 2.4vh, 1.65rem); cursor: pointer; border: 0.5px solid rgba(255,255,255,0.04); }
     .cell.light { background-color: var(--tile-light); }
     .cell.dark { background-color: var(--tile-dark); }
     .cell.wall { background-color: var(--tile-wall); cursor: not-allowed; box-shadow: inset 0 0 9px rgba(0,0,0,0.9), inset 0 0 0 1.5px rgba(0,0,0,0.65); }
@@ -152,6 +149,8 @@
     .cell.fog::after { content: ""; position: absolute; inset: 0; background: rgba(14,17,22,0.62); backdrop-filter: grayscale(85%); pointer-events: none; z-index: 2; }
     .cell.spawn-zone { box-shadow: inset 0 0 0 2px rgba(88,166,255,0.5); }
     .cell.bot-spawn-zone { box-shadow: inset 0 0 0 2px rgba(240,136,62,0.5); }
+    .cell.puzzle-ping { background-color: rgba(248,81,73,0.48) !important; box-shadow: inset 0 0 0 2.5px var(--accent-red) !important; }
+    .cell.puzzle-ping::before { content: "?"; position: absolute; font-weight: 900; font-size: 0.9rem; color: #fff; text-shadow: 0 1px 4px #000; z-index: 5; pointer-events: none; }
     .cell.spectated { box-shadow: inset 0 0 0 2px rgba(88,166,255,0.85); }
     .cell.selected { box-shadow: inset 0 0 0 3px var(--accent-gold) !important; background-color: rgba(227,179,65,0.25) !important; }
     .cell.valid-move::before { content: ""; width: 32%; height: 32%; border-radius: 50%; background: rgba(63,185,80,0.85); z-index: 4; pointer-events: none; }
@@ -159,8 +158,6 @@
     .cell.last-move { box-shadow: inset 0 0 0 2px rgba(227,179,65,0.5); }
     .cell.death-marker { background-color: rgba(248,81,73,0.35) !important; box-shadow: inset 0 0 0 2px var(--accent-red) !important; }
     .cell.right-highlight { background-color: rgba(248,81,73,0.42) !important; box-shadow: inset 0 0 0 2px rgba(248,81,73,0.9) !important; }
-    .cell.puzzle-ping { background-color: rgba(248,81,73,0.45) !important; box-shadow: inset 0 0 0 3px #ff4d4d !important; }
-    .cell.puzzle-ping::after { content: "?"; position: absolute; font-size: 0.9rem; font-weight: 900; color: #fff; text-shadow: 0 1px 4px #000; z-index: 5; }
 
     .piece { z-index: 3; line-height: 1; position: relative; display: flex; align-items: center; justify-content: center; }
     .piece.player { color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,0.9), 0 0 8px rgba(88,166,255,0.7); }
@@ -168,7 +165,7 @@
 
     .side-panel { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 9px; padding: 7px 9px; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
     #buy-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-    .panel-title { flex-shrink: 0; font-size: 0.78rem; font-weight: 800; border-bottom: 1px solid var(--border); padding-bottom: 3px; display: flex; justify-content: space-between; align-items: center; }
+    .panel-title { flex-shrink: 0; font-size: 0.8rem; font-weight: 800; border-bottom: 1px solid var(--border); padding-bottom: 3px; display: flex; justify-content: space-between; align-items: center; }
 
     .shop-grid { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 3px; margin: 4px 0; }
     .shop-item { background: var(--bg-card); border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px; display: flex; justify-content: space-between; align-items: center; gap: 5px; cursor: pointer; flex-shrink: 0; }
@@ -176,12 +173,12 @@
     .shop-item.active-buy { border-color: var(--accent-gold); background: rgba(227,179,65,0.12); }
     .shop-item.disabled { opacity: 0.45; cursor: not-allowed; }
     .shop-info { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .shop-icon { font-size: 1.02rem; width: 18px; flex-shrink: 0; text-align: center; }
-    .shop-name { font-weight: 700; font-size: 0.74rem; line-height: 1.1; }
-    .shop-desc { font-size: 0.6rem; color: var(--text-muted); line-height: 1.12; }
-    .shop-cost { font-weight: 800; font-size: 0.69rem; color: var(--accent-gold); white-space: nowrap; flex-shrink: 0; }
+    .shop-icon { font-size: 1.05rem; width: 18px; flex-shrink: 0; text-align: center; }
+    .shop-name { font-weight: 700; font-size: 0.75rem; line-height: 1.1; }
+    .shop-desc { font-size: 0.61rem; color: var(--text-muted); line-height: 1.12; }
+    .shop-cost { font-weight: 800; font-size: 0.7rem; color: var(--accent-gold); white-space: nowrap; flex-shrink: 0; }
 
-    .buy-tier-sign { flex-shrink: 0; text-align: center; font-size: 0.7rem; font-weight: 900; padding: 3px 6px; border-radius: 4px; margin-bottom: 4px; border: 1px solid var(--border); background: var(--bg-dark); color: var(--text-muted); }
+    .buy-tier-sign { flex-shrink: 0; text-align: center; font-size: 0.72rem; font-weight: 900; padding: 3px 6px; border-radius: 4px; margin-bottom: 4px; border: 1px solid var(--border); }
     .tier-full-eco { color: #8b949e; border-color: #484f58; background: rgba(139,148,158,0.12); }
     .tier-eco { color: var(--accent-ct); border-color: rgba(88,166,255,0.45); background: rgba(88,166,255,0.12); }
     .tier-force { color: var(--accent-t); border-color: rgba(240,136,62,0.5); background: rgba(240,136,62,0.14); }
@@ -189,67 +186,68 @@
 
     .buy-footer { flex-shrink: 0; padding-top: 4px; border-top: 1px solid var(--border); }
     .roster-bar { display: flex; gap: 3px; flex-wrap: wrap; min-height: 22px; background: var(--bg-dark); padding: 2px 4px; border-radius: 4px; border: 1px solid var(--border); align-items: center; }
-    .roster-chip { background: var(--bg-card); border: 1px solid var(--border); border-radius: 3px; padding: 1px 4px; font-size: 0.66rem; display: flex; align-items: center; gap: 3px; }
+    .roster-chip { background: var(--bg-card); border: 1px solid var(--border); border-radius: 3px; padding: 1px 4px; font-size: 0.67rem; display: flex; align-items: center; gap: 3px; }
     .roster-chip button { background: none; border: none; color: var(--accent-red); font-weight: bold; cursor: pointer; font-size: 0.72rem; line-height: 1; }
 
-    #combat-panel { flex-direction: column; height: 100%; min-height: 0; overflow-y: auto; }
+    #combat-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow-y: auto; }
     .squad-quick-bar { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
-    .squad-btn { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; font-size: 0.68rem; cursor: pointer; display: flex; align-items: center; gap: 3px; }
+    .squad-btn { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 3px 6px; font-size: 0.69rem; cursor: pointer; display: flex; align-items: center; gap: 3px; }
     .squad-btn.active { border-color: var(--accent-gold); background: rgba(227,179,65,0.16); color: var(--accent-gold); font-weight: 700; }
     .squad-btn.dead { opacity: 0.4; text-decoration: line-through; border-color: rgba(248,81,73,0.4); color: var(--accent-red); }
-    .status-banner { font-size: 0.67rem; font-weight: 700; padding: 4px 6px; border-radius: 4px; margin-top: 5px; display: none; border: 1px solid var(--border); }
+    .status-banner { font-size: 0.68rem; font-weight: 700; padding: 4px 6px; border-radius: 4px; margin-top: 5px; display: none; border: 1px solid var(--border); }
 
     .editor-tools { display: flex; flex-direction: column; gap: 5px; overflow-y: auto; padding-right: 3px; margin: 5px 0; flex: 1; min-height: 0; }
-    .tool-btn { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 0.72rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
+    .tool-btn { background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; }
     .tool-btn.active { border-color: var(--accent-gold); background: rgba(227,179,65,0.14); color: var(--accent-gold); }
-    .color-row { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.71rem; font-weight: 600; flex-shrink: 0; }
-    .color-row input[type="color"], .tool-btn input[type="color"] { width: 28px; height: 18px; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+    .color-row { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.72rem; font-weight: 600; flex-shrink: 0; }
+    .color-row input[type="color"], .tool-btn input[type="color"] { width: 30px; height: 19px; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
     .io-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px; padding: 5px 7px; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
-    .io-textarea { width: 100%; height: 38px; background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px; font-family: monospace; font-size: 0.65rem; resize: none; user-select: text; }
-    .editor-status { font-size: 0.65rem; color: var(--accent-green); min-height: 12px; font-weight: 600; }
+    .io-textarea { width: 100%; height: 40px; background: var(--bg-dark); color: var(--text-main); border: 1px solid var(--border); border-radius: 4px; padding: 4px; font-family: monospace; font-size: 0.66rem; resize: none; user-select: text; }
+    .editor-status { font-size: 0.66rem; color: var(--accent-green); min-height: 13px; font-weight: 600; }
 
-    /* FIXED 3-LINE NON-SCROLLING COMBAT FEED */
-    .bottom-log-bar { width: 100%; height: 76px; flex-shrink: 0; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px 10px; display: flex; flex-direction: column; overflow: hidden; }
-    .log-box { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 5px; padding: 3px 7px; flex: 1; min-height: 0; overflow: hidden; font-size: 0.69rem; display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; margin-top: 3px; }
-    .log-entry { height: 15px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid rgba(255,255,255,0.03); flex-shrink: 0; }
+    /* Fixed 3-Line Combat Feed */
+    .bottom-log-bar { width: 100%; height: 74px; flex-shrink: 0; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px 9px; display: flex; flex-direction: column; overflow: hidden; position: relative; z-index: 15; transform: translateZ(0); }
+    .log-box { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; flex: 1; min-height: 0; overflow: hidden; font-size: 0.7rem; display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; margin-top: 3px; }
+    .log-entry { height: 15px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid rgba(255,255,255,0.03); }
     .log-kill { color: var(--accent-red); font-weight: 600; }
     .log-sys { color: var(--accent-gold); }
 
-    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.78); align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.78); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
     .modal-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 16px; max-width: 450px; width: 100%; text-align: center; box-shadow: 0 12px 36px rgba(0,0,0,0.6); }
     .modal-card h2 { font-size: 1.2rem; margin-bottom: 6px; }
     .modal-card p { color: var(--text-muted); margin-bottom: 10px; line-height: 1.38; font-size: 0.82rem; }
-    .rewards-list { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; margin-bottom: 11px; text-align: left; display: flex; flex-direction: column; gap: 4px; max-height: 165px; overflow-y: auto; }
-    .reward-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 0.74rem; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 3px; }
+    .rewards-list { background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; margin-bottom: 11px; text-align: left; display: flex; flex-direction: column; gap: 4px; max-height: 170px; overflow-y: auto; }
+    .reward-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; font-size: 0.75rem; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 3px; }
     .reward-title { font-weight: 800; color: var(--accent-gold); }
-    .reward-quote { color: var(--text-muted); font-size: 0.68rem; font-style: italic; }
+    .reward-quote { color: var(--text-muted); font-size: 0.69rem; font-style: italic; }
     .reward-pts { font-weight: 800; color: var(--accent-green); white-space: nowrap; }
 
-    /* PC / DESKTOP UI (>= 821px) */
+    /* CATEGORY 1: PC / DESKTOP UI (>= 821px) */
     @media (min-width: 821px) {
       .mobile-tab-bar { display: none !important; }
+      #game-screen { flex-direction: column; gap: 6px; }
+      .game-top-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, 320px); gap: 8px; width: 100%; flex: 1; min-height: 0; align-items: stretch; }
+      #editor-screen { grid-template-columns: minmax(0, 1.35fr) minmax(260px, 325px); gap: 8px; }
       .pane-hidden-mobile { display: flex !important; }
-      .game-top-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(265px, 325px); gap: 8px; width: 100%; flex: 1; min-height: 0; align-items: stretch; }
-      #editor-screen { grid-template-columns: minmax(0, 1.35fr) minmax(265px, 325px); }
-      .viewport { height: min(100%, calc(100vh - 158px)); max-width: 100%; }
-      .editor-viewport { height: min(100%, calc(100vh - 96px)); max-width: 100%; }
     }
 
-    /* MOBILE UI (<= 820px) */
+    /* CATEGORY 2: MOBILE UI (<= 820px) */
     @media (max-width: 820px) {
       main { padding: 4px 6px; }
-      .menu-split, .online-cards-grid { grid-template-columns: 1fr; }
-      .mobile-tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; flex-shrink: 0; }
-      .mobile-tab-btn {
-        background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border);
-        border-radius: 6px; padding: 6px; font-weight: 800; font-size: 0.78rem; cursor: pointer; text-align: center;
-      }
-      .mobile-tab-btn.active { background: rgba(227,179,65,0.18); color: var(--accent-gold); border-color: var(--accent-gold); }
-      .game-top-row { display: flex; flex-direction: column; width: 100%; flex: 1; min-height: 0; overflow: hidden; }
-      #editor-screen { flex-direction: column; }
+      .menu-split, .online-grid { grid-template-columns: 1fr; }
+      .mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #game-screen { flex-direction: column; gap: 4px; }
+      .game-top-row { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; }
+      #editor-screen { flex-direction: column; gap: 4px; }
+
+      .mobile-tab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; width: 100%; flex-shrink: 0; position: relative; z-index: 18; transform: translateZ(0); }
+      .mobile-tab-btn { background: var(--bg-panel); color: var(--text-muted); border: 1px solid var(--border); border-radius: 6px; padding: 6px; font-weight: 800; font-size: 0.76rem; cursor: pointer; }
+      .mobile-tab-btn.active { background: rgba(227,179,65,0.16); color: var(--accent-gold); border-color: var(--accent-gold); }
+
       .pane-hidden-mobile { display: none !important; }
-      #pane-board, #pane-menu, #editor-board-pane, #editor-tools-pane { flex: 1; min-height: 0; width: 100%; }
-      .viewport, .editor-viewport { width: min(100%, calc(100dvh - 205px)); height: min(100%, calc(100dvh - 205px)); }
+      .board-wrapper, .side-panel { flex: 1; width: 100%; min-height: 0; }
+      .viewport { width: min(100%, calc(100dvh - 208px)); height: auto; aspect-ratio: 1 / 1; }
+      .editor-viewport { width: min(100%, calc(100dvh - 148px)); height: auto; aspect-ratio: 1 / 1; }
     }
   </style>
 </head>
@@ -279,13 +277,13 @@
           <h1 class="hero-title"><span style="color:var(--accent-gold)">CS</span>HESS</h1>
           <p class="hero-sub">Tactical Fog-of-War Chess • Economy Buy Rounds • Ranked Elo</p>
         </div>
-        <div class="elo-cluster">
+        <div class="elo-group">
           <div class="elo-banner">
-            <span>🏆 Solo Elo: <strong id="menu-player-elo">150</strong></span>
-            <span style="font-size:0.7rem; color:var(--text-muted);" id="menu-elo-mult">1x Elo</span>
+            <span>🤖 Solo Elo: <strong id="menu-player-elo">150</strong></span>
+            <span style="font-size:0.7rem; color:var(--text-muted);" id="menu-elo-mult">1x</span>
           </div>
-          <div class="elo-banner online-elo">
-            <span>🌐 Online Elo: <strong id="menu-online-elo">1000</strong></span>
+          <div class="elo-banner" style="border-color:#38bdf8; color:#38bdf8;">
+            <span>🌐 Online Elo: <strong id="menu-online-elo">200</strong></span>
           </div>
         </div>
       </div>
@@ -297,9 +295,9 @@
               <span class="mode-badge badge-train">Warmup</span>
               <h3>Training</h3>
               <ul class="mode-details">
-                <li>• <strong>Rounds:</strong> 3 Rounds (Bo3)</li>
+                <li>• <strong>Rounds:</strong> 3 (Bo3)</li>
                 <li>• <strong>Bot:</strong> 100 Elo</li>
-                <li>• <strong>Reward:</strong> <span id="elo-gain-training" style="color:var(--accent-green); font-weight:700;">+20 Elo</span></li>
+                <li>• <strong>Win:</strong> <span id="elo-gain-training" style="color:var(--accent-green); font-weight:700;">+20 Elo</span></li>
               </ul>
             </div>
             <div class="btn">Play Training</div>
@@ -310,9 +308,9 @@
               <span class="mode-badge badge-casual">Standard</span>
               <h3>Casual</h3>
               <ul class="mode-details">
-                <li>• <strong>Rounds:</strong> 7 Rounds (First to 4)</li>
+                <li>• <strong>Rounds:</strong> 7 (First to 4)</li>
                 <li>• <strong>Bot:</strong> 200 Elo</li>
-                <li>• <strong>Reward:</strong> <span id="elo-gain-casual" style="color:var(--accent-ct); font-weight:700;">+40 Elo</span></li>
+                <li>• <strong>Win:</strong> <span id="elo-gain-casual" style="color:var(--accent-ct); font-weight:700;">+40 Elo</span></li>
               </ul>
             </div>
             <div class="btn">Play Casual</div>
@@ -323,9 +321,9 @@
               <span class="mode-badge badge-comp">Ranked</span>
               <h3>Competitive</h3>
               <ul class="mode-details">
-                <li>• <strong>Rounds:</strong> 12 Rounds (First to 7)</li>
+                <li>• <strong>Rounds:</strong> 12 (First to 7)</li>
                 <li>• <strong>Bot:</strong> 250–300 Elo</li>
-                <li>• <strong>Reward:</strong> <span id="elo-gain-competitive" style="color:var(--accent-t); font-weight:700;">+65 Elo</span></li>
+                <li>• <strong>Win:</strong> <span id="elo-gain-competitive" style="color:var(--accent-t); font-weight:700;">+65 Elo</span></li>
               </ul>
             </div>
             <div class="btn">Play Competitive</div>
@@ -333,28 +331,28 @@
 
           <div class="mode-card" onclick="startGame('puzzled')">
             <div>
-              <span class="mode-badge badge-puzzled">Endless Trap</span>
+              <span class="mode-badge badge-puzzle">Endless Puzzle</span>
               <h3>Puzzled</h3>
               <ul class="mode-details">
-                <li>• <strong>Setup:</strong> 2 Mystery Pings • 3–20 PTS</li>
-                <li>• <strong>Limit:</strong> 20 Moves • Free Placement</li>
-                <li>• <strong>Elo:</strong> <span id="elo-gain-puzzled" style="color:var(--accent-red); font-weight:700;">+10 / +1 / -5 Elo</span></li>
+                <li>• <strong>Setup:</strong> 2 Red Pings (?)</li>
+                <li>• <strong>Limit:</strong> 20 Moves • ∞ Rnds</li>
+                <li>• <strong>Elo:</strong> <span style="color:var(--accent-gold); font-weight:700;">+10 / +1 / -5</span></li>
               </ul>
             </div>
-            <div class="btn btn-danger">Play Puzzled</div>
+            <div class="btn" style="background:var(--accent-red); color:#fff;">Play Puzzled</div>
           </div>
 
           <div class="mode-card" onclick="openOnlineLobby()">
             <div>
-              <span class="mode-badge badge-online">P2P 1v1</span>
+              <span class="mode-badge badge-online">P2P Room Code</span>
               <h3>Online 1v1</h3>
               <ul class="mode-details">
-                <li>• <strong>Lobby:</strong> 4-Letter Code &amp; Invite Link</li>
-                <li>• <strong>Rules:</strong> 7 Rounds • Fog of War</li>
-                <li>• <strong>Ranked:</strong> Separate Online Elo</li>
+                <li>• <strong>Lobby:</strong> 4-Letter Code</li>
+                <li>• <strong>Rounds:</strong> 7 (First to 4)</li>
+                <li>• <strong>Rating:</strong> Online Elo</li>
               </ul>
             </div>
-            <div class="btn btn-blue">Open Online Lobby</div>
+            <div class="btn" style="background:#38bdf8; color:#0d1117;">Online Lobby</div>
           </div>
 
           <div class="mode-card" onclick="startGame('local')">
@@ -362,12 +360,12 @@
               <span class="mode-badge badge-local">Pass &amp; Play</span>
               <h3>Local 1v1</h3>
               <ul class="mode-details">
-                <li>• <strong>Rounds:</strong> 7 Rounds (P1 vs P2)</li>
+                <li>• <strong>Rounds:</strong> 7 (P1 vs P2)</li>
                 <li>• <strong>Rules:</strong> Full Map • No Perks</li>
-                <li>• <strong>Reward:</strong> Unranked (0 Elo)</li>
+                <li>• <strong>Reward:</strong> Unranked</li>
               </ul>
             </div>
-            <div class="btn" style="background:var(--accent-purple);">Play Local 1v1</div>
+            <div class="btn" style="background:#d2a8ff;">Play Local 1v1</div>
           </div>
         </div>
 
@@ -378,10 +376,9 @@
               <input type="checkbox" id="opt-trainer" onchange="syncModifierUI()" />
               <div>
                 <div class="mod-title">🎓 Trainer (0x Elo)</div>
-                <div class="mod-desc">Middle-Mouse/Button <strong>Undo</strong> + live 👍/👎 rating.</div>
+                <div class="mod-desc">Middle-Mouse/Button <strong>Undo</strong> + live 👍/👎 move rating.</div>
               </div>
             </label>
-
             <label class="mod-toggle" id="mod-card-infinite">
               <input type="checkbox" id="opt-infinite" onchange="syncModifierUI()" />
               <div>
@@ -389,12 +386,11 @@
                 <div class="mod-desc">Removes the turn tie limit completely.</div>
               </div>
             </label>
-
             <label class="mod-toggle" id="mod-card-rapid">
               <input type="checkbox" id="opt-rapid" onchange="syncModifierUI()" />
               <div>
                 <div class="mod-title">⚡ Rapid (3x Elo)</div>
-                <div class="mod-desc"><strong>1:00 clock</strong> (+5s/move) • 60-move limit.</div>
+                <div class="mod-desc"><strong>1:00 clock</strong> (+5s/move), pauses on bot turn. 60-move cap.</div>
               </div>
             </label>
           </div>
@@ -402,14 +398,14 @@
       </div>
 
       <div class="map-maker-bar" style="flex-direction:column; align-items:stretch; gap:6px;">
-        <div style="font-weight:800; font-size:0.78rem; color:var(--text-main);">🤖 Custom Bots Roster</div>
+        <div style="font-weight:800; font-size:0.8rem; color:var(--text-main);">🤖 Custom Bots Roster (Scrollable)</div>
         <div id="custom-bots-list" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px;"></div>
       </div>
 
       <div class="map-maker-bar">
         <div>
-          <div style="font-weight: 800; font-size: 0.78rem; color: var(--text-main);">🛠️ Custom Map Maker, Colors &amp; JSON Import/Export</div>
-          <div style="font-size: 0.68rem; color: var(--text-muted);" id="map-source-status">Active Arena: Randomized Tactical Maps</div>
+          <div style="font-weight: 800; font-size: 0.8rem; color: var(--text-main);">🛠️ Custom Map Maker, Colors &amp; JSON Import/Export</div>
+          <div style="font-size: 0.7rem; color: var(--text-muted);" id="map-source-status">Active Arena: Randomized Tactical Maps</div>
         </div>
         <div style="display: flex; gap: 6px;">
           <button class="btn btn-secondary" onclick="openMapEditor()">Open Map Maker</button>
@@ -418,49 +414,47 @@
       </div>
 
       <div class="rules-box">
-        <strong>Economy &amp; Stackable Rewards:</strong> Start at <strong>15 pts</strong> &amp; deploy 5 pieces. Base: Win <strong>+10</strong> | Tie <strong>+6</strong> | Loss <strong>+3</strong>.
-        Bonuses: <em>Pawn Back Rank</em> (+2) • <em>Queen Survived</em> (+5) • <em>King Survived</em> (+1) • <em>Early Rook Kill (&le;3 turns)</em> (+2) • <em>Blindness</em> (+1).
+        <strong>Economy &amp; Rewards:</strong> Base: Win <strong>+10</strong> | Tie <strong>+6</strong> | Loss <strong>+3</strong>.
+        Bonuses: <em>Pawn Back Rank</em> (+2) • <em>Queen Survived</em> (+5) • <em>King Survived</em> (+1) • <em>Early Rook Kill (&le;3 turns)</em> (+2) • <em>Blindness</em> (Win/Tie vs Bishop, +1).
       </div>
     </section>
 
-    <!-- DEDICATED ONLINE 1v1 LOBBY PAGE -->
+    <!-- ONLINE 1V1 LOBBY PAGE -->
     <section id="online-screen" style="display:none;">
-      <div class="online-top-bar">
-        <div style="text-align:left;">
-          <h2 style="font-size:1.15rem; font-weight:900;">🌐 Online 1v1 Lobby</h2>
-          <p style="font-size:0.72rem; color:var(--text-muted);">Share your 4-letter code or invite link • Separate Online Elo: <strong id="lobby-online-elo" style="color:var(--accent-ct);">1000</strong></p>
+      <div class="menu-header-row">
+        <div>
+          <h1 class="hero-title"><span style="color:#38bdf8;">ONLINE</span> 1V1 LOBBY</h1>
+          <p class="hero-sub">Share your 4-letter code or direct invite link to battle a friend</p>
         </div>
-        <button class="btn btn-secondary" onclick="closeOnlineLobby()">← Back to Menu</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <div class="elo-banner" style="border-color:#38bdf8; color:#38bdf8;">
+            <span>🌐 Online Elo: <strong id="lobby-online-elo">200</strong></span>
+          </div>
+          <button class="btn btn-secondary" onclick="closeOnlineLobby()">← Back to Menu</button>
+        </div>
       </div>
 
-      <div class="online-status-pill" id="online-conn-status">Initializing P2P lobby...</div>
-
-      <div class="online-cards-grid">
-        <div class="online-box">
-          <div>
-            <div style="font-size:0.76rem; font-weight:800; color:var(--accent-gold); margin-bottom:4px;">YOUR LOBBY CODE</div>
-            <div class="room-code-display" id="host-room-code">----</div>
-            <div style="font-size:0.68rem; color:var(--text-muted); margin-top:6px;">Instant Invite Link:</div>
-            <input type="text" class="invite-link-box" id="host-invite-link" readonly />
-          </div>
-          <div style="display:flex; gap:6px; margin-top:6px;">
+      <div class="online-grid">
+        <div class="online-card">
+          <div style="font-weight:800; font-size:0.88rem; color:var(--accent-gold);">🏠 YOUR LOBBY CODE (HOST)</div>
+          <div class="room-code-display" id="host-room-code">----</div>
+          <div style="display:flex; gap:6px;">
             <button class="btn" style="flex:1;" onclick="copyOnlineRoomCode()">📋 Copy Code</button>
-            <button class="btn btn-blue" style="flex:1;" onclick="copyOnlineInviteLink()">🔗 Copy Link</button>
+            <button class="btn btn-green" style="flex:1;" onclick="copyOnlineInviteLink()">🔗 Copy Link</button>
           </div>
+          <input class="link-input" id="host-invite-link" readonly value="" />
         </div>
 
-        <div class="online-box">
-          <div>
-            <div style="font-size:0.76rem; font-weight:800; color:var(--accent-ct); margin-bottom:4px;">JOIN FRIEND'S LOBBY</div>
-            <p style="font-size:0.7rem; color:var(--text-muted); margin-bottom:8px;">Enter a 4-letter room code below to connect immediately:</p>
-            <input type="text" class="join-code-input" id="join-room-input" maxlength="4" placeholder="QXFG" />
-          </div>
-          <button class="btn btn-green" style="width:100%; padding:8px; font-size:0.8rem; margin-top:6px;" onclick="joinOnlineRoomFromInput()">🚀 Join Room</button>
+        <div class="online-card">
+          <div style="font-weight:800; font-size:0.88rem; color:var(--accent-ct);">🚀 JOIN FRIEND'S LOBBY</div>
+          <p style="font-size:0.74rem; color:var(--text-muted);">Enter a 4-letter lobby code (e.g. <strong>QXFG</strong>) to connect immediately:</p>
+          <input class="room-input" id="join-room-input" maxlength="4" placeholder="QXFG" />
+          <button class="btn" style="background:#38bdf8; color:#0d1117; padding:8px;" onclick="joinOnlineRoomFromInput()">Join Room</button>
         </div>
       </div>
 
-      <div class="rules-box">
-        <strong>Online 1v1 Rules:</strong> Best of 7 Rounds (First to 4). Both players buy &amp; deploy simultaneously in secret, then fight with full Fog-of-War &amp; piece perks! Online Elo starts at <strong>1000</strong> and updates based on rating difference.
+      <div class="map-maker-bar" style="justify-content:center;">
+        <div id="online-conn-status" style="font-weight:700; font-size:0.8rem; color:var(--accent-gold);">Initializing Online Lobby...</div>
       </div>
     </section>
 
@@ -474,6 +468,7 @@
       <div class="board-wrapper" id="editor-board-pane">
         <div class="board-topbar">
           <div class="phase-indicator">MAP MAKER: Tap or drag to Build / Destroy / Paint</div>
+          <div style="font-size: 0.69rem; color: var(--text-muted);">Dashed = Solid Wall</div>
         </div>
         <div class="editor-viewport"><div class="board-grid" id="editor-grid"></div></div>
       </div>
@@ -493,7 +488,7 @@
           <div style="display: flex; gap: 4px;">
             <button class="btn btn-secondary" style="flex:1; font-size:0.66rem; padding:4px;" onclick="editorRandomize()">Random</button>
             <button class="btn btn-secondary" style="flex:1; font-size:0.66rem; padding:4px;" onclick="editorClearAll()">Clear</button>
-            <button class="btn btn-secondary" style="flex:1; font-size:0.66rem; padding:4px;" onclick="resetBoardTheme()">Reset</button>
+            <button class="btn btn-secondary" style="flex:1; font-size:0.66rem; padding:4px;" onclick="resetBoardTheme()">Reset Colors</button>
           </div>
           <div class="io-box">
             <div style="display: flex; gap: 4px;">
@@ -515,21 +510,21 @@
       </div>
     </section>
 
-    <!-- GAME SCREEN -->
+    <!-- GAMEPLAY SCREEN -->
     <section id="game-screen" style="display:none;">
       <div class="mobile-tab-bar">
-        <button class="mobile-tab-btn" id="tab-btn-board" onclick="switchMobileGameTab('board')">♟️ Full Board</button>
-        <button class="mobile-tab-btn active" id="tab-btn-menu" onclick="switchMobileGameTab('menu')">🛒 Buy Menu</button>
+        <button class="mobile-tab-btn active" id="tab-btn-board" onclick="switchMobileGameTab('board')">♟️ Full Board</button>
+        <button class="mobile-tab-btn" id="tab-btn-menu" onclick="switchMobileGameTab('menu')">🛒 Buy Menu</button>
       </div>
 
       <div class="game-top-row">
-        <div class="board-wrapper pane-hidden-mobile" id="pane-board">
+        <div class="board-wrapper" id="pane-board">
           <div class="board-topbar">
             <div class="phase-indicator" id="phase-text">BUY PHASE: Deploy all 5 pieces</div>
             <div class="camera-controls">
               <button class="btn btn-secondary" id="btn-zoom" onclick="toggleZoom()">🔍 Zoom: Tactical (1.35x)</button>
-              <button class="btn btn-secondary" onclick="cycleSpectatePiece()">👁️ Cycle</button>
-              <button class="btn btn-secondary" onclick="clearAnnotations()">🧹 Arrows</button>
+              <button class="btn btn-secondary" onclick="cycleSpectatePiece()">👁️ Cycle Piece</button>
+              <button class="btn btn-secondary" onclick="clearAnnotations()">🧹 Clear Arrows</button>
             </div>
           </div>
           <div class="viewport" id="viewport" oncontextmenu="return false;">
@@ -540,7 +535,7 @@
           </div>
         </div>
 
-        <div class="side-panel" id="pane-menu">
+        <div class="side-panel pane-hidden-mobile" id="pane-menu">
           <div id="buy-panel">
             <div class="panel-title">
               <span id="buy-panel-heading">🛒 Buy Menu (Must Deploy 5)</span>
@@ -549,7 +544,7 @@
             <div class="shop-grid" id="shop-grid"></div>
             <div class="buy-tier-sign tier-full-eco" id="buy-tier-sign">FULL ECO: 0 pts Spent</div>
             <div class="buy-footer">
-              <div style="font-size: 0.67rem; font-weight: 700; margin-bottom: 2px;">Squad (Tap × to refund):</div>
+              <div style="font-size: 0.67rem; font-weight: 700; margin-bottom: 2px;">Squad (Click × to refund):</div>
               <div class="roster-bar" id="roster-bar"></div>
               <div style="display: flex; gap: 5px; margin-top: 5px;">
                 <button class="btn btn-green" style="flex: 1; padding: 5px 8px; font-size: 0.75rem;" id="btn-ready" onclick="confirmBuyPhase()" disabled>Deploy 5/5 to Start</button>
@@ -570,7 +565,7 @@
               Right-click &amp; drag to draw arrows (single right-click undoes last arrow).
             </div>
             <div style="display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px;">
-              <button class="btn" id="btn-trainer-undo" style="display:none; width:100%; font-size:0.72rem; padding:4px;" onclick="undoTrainerMove()">↩️ Undo Move (Middle Click)</button>
+              <button class="btn" id="btn-trainer-undo" style="display:none; width:100%; font-size:0.72rem; padding:4px;" onclick="undoTrainerMove()">↩️ Undo Move (or Middle Click)</button>
               <button class="btn btn-secondary" style="flex: 1; font-size: 0.71rem; padding: 5px;" onclick="offerDraw()">Call Tactical Tie</button>
               <button class="btn btn-danger" style="font-size: 0.71rem; padding: 5px 8px;" onclick="forfeitRound()">Forfeit</button>
             </div>
@@ -579,9 +574,9 @@
       </div>
 
       <div class="bottom-log-bar">
-        <div class="panel-title" style="font-size: 0.73rem; padding-bottom: 1px;">
-          <span>📡 Combat Feed (Last 3 Events)</span>
-          <span id="move-counter" style="font-size: 0.67rem; color: var(--text-muted);">Turn 1</span>
+        <div class="panel-title" style="font-size: 0.74rem; padding-bottom: 1px;">
+          <span>📡 Combat Feed (Live 3-Line)</span>
+          <span id="move-counter" style="font-size: 0.68rem; color: var(--text-muted);">Turn 1</span>
         </div>
         <div class="log-box" id="combat-log"></div>
       </div>
@@ -597,7 +592,31 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+  <script>
+    function isMobileViewport() { return window.innerWidth <= 820; }
+    function forceMobileRepaint() {
+      if (!isMobileViewport()) return;
+      requestAnimationFrame(() => {
+        document.body.style.transform = "translateZ(0)";
+        void document.body.offsetHeight;
+        document.body.style.transform = "";
+      });
+    }
+    function switchMobileGameTab(tab) {
+      document.getElementById("tab-btn-board").classList.toggle("active", tab === "board");
+      document.getElementById("tab-btn-menu").classList.toggle("active", tab === "menu");
+      document.getElementById("pane-board").classList.toggle("pane-hidden-mobile", tab !== "board");
+      document.getElementById("pane-menu").classList.toggle("pane-hidden-mobile", tab !== "menu");
+      forceMobileRepaint();
+    }
+    function switchMobileEditorTab(tab) {
+      document.getElementById("ed-tab-board").classList.toggle("active", tab === "board");
+      document.getElementById("ed-tab-tools").classList.toggle("active", tab === "tools");
+      document.getElementById("editor-board-pane").classList.toggle("pane-hidden-mobile", tab !== "board");
+      document.getElementById("editor-tools-pane").classList.toggle("pane-hidden-mobile", tab !== "tools");
+      forceMobileRepaint();
+    }
+  </script>
   <script src="game.js"></script>
   <script src="multiplayer.js"></script>
 </body>
