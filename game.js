@@ -222,7 +222,7 @@ function startGame(modeKey) {
     walls: [], tileColors: [], pieces: [], playerRosterHistory: [], botRosterHistory: [],
     roundStats: { player: { pawnsReachedEndCount: 0, earlyRookKillsCount: 0 }, bot: { pawnsReachedEndCount: 0, earlyRookKillsCount: 0 } },
     selectedShopType: "pawn", selectedPieceId: null, spectatedPieceId: null, validMoves: [],
-    lastMove: null, deathMarker: null, zoomLevel: cfg.isLocal ? 1.0 : 1.35, arrows: [], highlights: [],
+    lastMove: null, deathMarker: null, zoomLevel: (cfg.isLocal || cfg.isPuzzled) ? 1.0 : 1.35, arrows: [], highlights: [],
     rightDragStart: null, rightDragCurrent: null, undoStack: [], rapidSeconds: 60, rapidTimerId: null, botTimeoutId: null
   };
   document.getElementById("menu-screen").style.display = "none";
@@ -409,14 +409,12 @@ function setupPuzzledScenario() {
   state.botPoints = roundBudget;
   state.puzzlePings = [];
 
-  // Bot buys ruthlessly optimal defensive/power pieces up to 8 pieces
   let bBudget = roundBudget;
   const botRoster = [];
   const priorityOrder = ["queen", "bishop", "rook", "king", "knight", "pawn"];
   while (botRoster.length < 8) {
     const aff = priorityOrder.filter(t => PIECE_DEFS[t].cost <= bBudget);
     if (aff.length === 0) break;
-    // Prefer heavy anchor pieces + defending Pawns/Knights
     let pick = aff[0];
     if (botRoster.length >= 2 && bBudget >= 3 && Math.random() < 0.45) pick = "rook";
     else if (botRoster.length >= 3 && bBudget >= 1 && Math.random() < 0.4) pick = "knight";
@@ -426,10 +424,10 @@ function setupPuzzledScenario() {
   }
   state.botPoints = bBudget;
 
-  // Deploy bot pieces in interlocking defensive clusters across rows 1..4
+  // Bot deploys anywhere across rows 1..6 in interlocking defensive clusters
   const anchorCandidates = [];
-  for (let r = 2; r <= 4; r++) {
-    for (let c = 2; c <= 9; c++) {
+  for (let r = 2; r <= 6; r++) {
+    for (let c = 1; c <= 10; c++) {
       if (!state.walls[r][c]) anchorCandidates.push([r, c]);
     }
   }
@@ -452,21 +450,21 @@ function setupPuzzledScenario() {
   for (let i = 1; i < botRoster.length; i++) {
     const t = botRoster[i];
     let placed = false;
-    // Try placing on a square that directly defends an existing high-value bot piece
     const anchor = placedBot[0];
     if (anchor) {
       const guardOffsets = [
         [-1, -1], [-1, 1], [1, -1], [1, 1],
         [-1, 0], [1, 0], [0, -1], [0, 1],
-        [-2, -1], [-2, 1], [-1, -2], [-1, 2]
+        [-2, -1], [-2, 1], [-1, -2], [-1, 2],
+        [2, -1], [2, 1], [1, -2], [1, 2]
       ].sort(() => Math.random() - 0.5);
       for (const [dr, dc] of guardOffsets) {
         const gr = anchor.r + dr, gc = anchor.c + dc;
-        if (gr >= 0 && gr <= 5 && placeBot(t, gr, gc)) { placed = true; break; }
+        if (placeBot(t, gr, gc)) { placed = true; break; }
       }
     }
     if (!placed) {
-      for (let r = 0; r <= 4 && !placed; r++) {
+      for (let r = 0; r <= 7 && !placed; r++) {
         for (let c = 0; c < BOARD_SIZE && !placed; c++) {
           if (placeBot(t, r, c)) placed = true;
         }
@@ -474,7 +472,6 @@ function setupPuzzledScenario() {
     }
   }
 
-  // Highlight 2 enemy pieces with red mystery pings (player doesn't know what piece or if defended!)
   const shuffledBot = [...placedBot].sort(() => Math.random() - 0.5);
   state.puzzlePings = shuffledBot.slice(0, Math.min(2, shuffledBot.length)).map(p => ({ r: p.r, c: p.c }));
 }
@@ -508,9 +505,9 @@ function setupRound() {
     document.getElementById("buy-panel-heading").textContent = "🛒 P1 Buy Menu (Deploy 5)";
     addLog(`Round ${state.currentRound} • Local 1v1.`, "log-sys");
   } else if (state.isPuzzled) {
-    document.getElementById("phase-text").textContent = `PUZZLED: ${state.puzzlePings.length} Unknown Targets (?) • Deploy up to 8`;
+    document.getElementById("phase-text").textContent = `PUZZLED: Place up to 8 pieces ANYWHERE on open tiles!`;
     document.getElementById("buy-panel-heading").textContent = `🧩 Counter-Defense (1–8 Pieces)`;
-    addLog(`🧩 PUZZLED R${state.currentRound}: ${state.playerPoints} PTS budget! 2 mystery targets (?) pinged.`, "log-sys");
+    addLog(`🧩 PUZZLED R${state.currentRound}: ${state.playerPoints} PTS! Place up to 8 pieces anywhere around the 2 (?) targets.`, "log-sys");
   } else {
     const lbl = state.customBotConfig ? `${state.customBotConfig.name} (${state.botElo} Elo)` : `Bot: ${state.botElo} Elo`;
     document.getElementById("phase-text").textContent = "BUY PHASE: Deploy all 5 pieces";
@@ -581,8 +578,11 @@ function renderShop() {
 
 function deployBuyPiece(r, c) {
   if (state.phase !== "buy") return;
-  if (state.buySide === "player" && r < BOARD_SIZE - 2) return addLog("Deploy P1 pieces in bottom blue rows!", "log-sys");
-  if (state.buySide === "bot" && r > 1) return addLog("Deploy P2 pieces in top orange rows!", "log-sys");
+  // In Puzzled mode, you can deploy ANYWHERE on any open, unoccupied square!
+  if (!state.isPuzzled) {
+    if (state.buySide === "player" && r < BOARD_SIZE - 2) return addLog("Deploy P1 pieces in bottom blue rows!", "log-sys");
+    if (state.buySide === "bot" && r > 1) return addLog("Deploy P2 pieces in top orange rows!", "log-sys");
+  }
   if (state.walls[r][c] || getPieceAt(r, c)) return;
   if (state.pieces.filter(p => p.owner === state.buySide).length >= state.maxDeployPieces) return;
   const def = PIECE_DEFS[state.selectedShopType], budget = getActiveBuyPoints();
@@ -619,7 +619,6 @@ function confirmBuyPhase() {
     return;
   }
 
-  // In Puzzled mode, bot already deployed its fortified setup at round start
   if (!state.isLocal && !state.isPuzzled) { botBuyPhase(); botSay("start"); }
 
   const p1 = state.pieces.filter(p => p.owner === "player"), p2 = state.pieces.filter(p => p.owner === "bot");
@@ -890,13 +889,11 @@ function evaluatePuzzledMove(piece, move, vis) {
     score += 75 + (PIECE_DEFS[target.type].cost + 3) * 8;
   }
 
-  // Heavy penalty if moving piece becomes undefended & exposed to a visible enemy
   const exposed = isSquareDefendedBySide(move.r, move.c, "player");
   const guarded = isSquareDefendedBySide(move.r, move.c, "bot");
   if (exposed && !guarded) score -= (PIECE_DEFS[piece.type].cost + 4) * 14;
   else if (exposed && guarded) score -= (PIECE_DEFS[piece.type].cost + 2) * 4;
 
-  // Massive reward for stepping onto a square that defends a threatened ally!
   for (const ally of state.pieces.filter(p => p.owner === "bot" && p.id !== piece.id)) {
     const allyThreatened = isSquareDefendedBySide(ally.r, ally.c, "player");
     const allyNowGuarded = isSquareDefendedBySide(ally.r, ally.c, "bot");
@@ -907,7 +904,6 @@ function evaluatePuzzledMove(piece, move, vis) {
     }
   }
 
-  // Reward escaping an active enemy threat
   piece.r = origR; piece.c = origC;
   const wasThreatened = isSquareDefendedBySide(origR, origC, "player");
   if (wasThreatened && !exposed) score += (PIECE_DEFS[piece.type].cost + 4) * 10;
@@ -1108,13 +1104,15 @@ function renderBoard() {
     } else {
       if (state.tileColors[r]?.[c]) cell.style.backgroundColor = state.tileColors[r][c];
       const isPinged = state.isPuzzled && state.phase === "buy" && state.puzzlePings.some(pg => pg.r === r && pg.c === c);
-      const isVis = state.isLocal ? true : (state.phase === "buy" ? (r >= BOARD_SIZE - 4 || isPinged) : vis[r][c]);
+      // In Puzzled buy phase, the entire map is un-fogged so you can place pieces anywhere
+      const isVis = (state.isLocal || (state.isPuzzled && state.phase === "buy")) ? true : (state.phase === "buy" ? r >= BOARD_SIZE - 4 : vis[r][c]);
       if (!isVis) cell.classList.add("fog");
       if (isPinged) cell.classList.add("puzzle-ping");
 
       if (state.phase === "buy") {
-        if (state.buySide === "player" && r >= BOARD_SIZE - 2) cell.classList.add("spawn-zone");
-        else if (state.buySide === "bot" && r <= 1) cell.classList.add("bot-spawn-zone");
+        if (state.isPuzzled && !getPieceAt(r, c)) cell.classList.add("spawn-zone");
+        else if (!state.isPuzzled && state.buySide === "player" && r >= BOARD_SIZE - 2) cell.classList.add("spawn-zone");
+        else if (!state.isPuzzled && state.buySide === "bot" && r <= 1) cell.classList.add("bot-spawn-zone");
       }
       if (state.lastMove && isVis && ((state.lastMove.fromR === r && state.lastMove.fromC === c) || (state.lastMove.toR === r && state.lastMove.toC === c))) cell.classList.add("last-move");
       if (state.deathMarker && state.deathMarker.r === r && state.deathMarker.c === c) cell.classList.add("death-marker");
@@ -1125,7 +1123,6 @@ function renderBoard() {
       if (piece) {
         if (piece.id === state.selectedPieceId) cell.classList.add("selected");
         else if (piece.id === state.spectatedPieceId && state.phase === "play") cell.classList.add("spectated");
-        // During Puzzled buy phase, keep the enemy piece type hidden behind the red '?' ping
         const hideEnemyIdentity = state.isPuzzled && state.phase === "buy" && piece.owner === "bot";
         if (!hideEnemyIdentity && (piece.owner === "player" || isVis || state.isLocal)) {
           const pEl = document.createElement("div"); pEl.className = `piece ${piece.owner}`; pEl.textContent = PIECE_DEFS[piece.type].symbol; cell.appendChild(pEl);
