@@ -15,7 +15,7 @@ const MODES = {
   training: { label: "Training", rounds: 3, minElo: 100, maxElo: 100, isLocal: false, isPuzzled: false, baseElo: 20, capElo: 600 },
   casual: { label: "Casual", rounds: 7, minElo: 200, maxElo: 200, isLocal: false, isPuzzled: false, baseElo: 40, capElo: 900 },
   competitive: { label: "Competitive", rounds: 12, minElo: 250, maxElo: 300, isLocal: false, isPuzzled: false, baseElo: 65, capElo: 1100 },
-  puzzled: { label: "Puzzled", rounds: 5, minElo: 320, maxElo: 380, isLocal: false, isPuzzled: true, baseElo: 55, capElo: 1200 },
+  puzzled: { label: "Puzzled", rounds: Infinity, minElo: 320, maxElo: 380, isLocal: false, isPuzzled: true, baseElo: 10, capElo: 99999 },
   local: { label: "Local 1v1", rounds: 7, minElo: 0, maxElo: 0, isLocal: true, isPuzzled: false, baseElo: 0, capElo: 0 }
 };
 
@@ -57,7 +57,7 @@ function getEloMultiplier(mods = getActiveModifiers()) {
 }
 function getRoundMoveLimit(mods = state.mods) {
   if (mods.infinite) return Infinity;
-  if (state.isPuzzled) return 14;
+  if (state.isPuzzled) return 20;
   return mods.rapid ? 60 : 35;
 }
 function formatTurnCounter(turnCount, mods = state.mods) {
@@ -69,6 +69,7 @@ function calculateModeEloGain(modeKey, curElo = getPlayerElo(), mods = getActive
   if (!cfg || cfg.isLocal) return 0;
   const mult = getEloMultiplier(mods);
   if (mult === 0) return 0;
+  if (cfg.isPuzzled) return Math.round(10 * mult);
   let base = 1;
   if (curElo < cfg.capElo) {
     const p = Math.max(0, (curElo - 150) / (cfg.capElo - 150));
@@ -151,8 +152,12 @@ function refreshMenuEloDisplay() {
   ["training", "casual", "competitive", "puzzled"].forEach(k => {
     const el = document.getElementById(`elo-gain-${k}`);
     if (el) {
-      const g = calculateModeEloGain(k, elo, mods);
-      el.textContent = g === 0 ? "0 Elo" : `+${g} Elo`;
+      if (k === "puzzled") {
+        el.textContent = mods.trainer ? "0 Elo" : `+${Math.round(10 * mult)} / +1 / -5 Elo`;
+      } else {
+        const g = calculateModeEloGain(k, elo, mods);
+        el.textContent = g === 0 ? "0 Elo" : `+${g} Elo`;
+      }
     }
   });
   renderCustomBotsRoster();
@@ -424,7 +429,6 @@ function setupPuzzledScenario() {
   }
   state.botPoints = bBudget;
 
-  // Bot deploys anywhere across rows 1..6 in interlocking defensive clusters
   const anchorCandidates = [];
   for (let r = 2; r <= 6; r++) {
     for (let c = 1; c <= 10; c++) {
@@ -505,9 +509,9 @@ function setupRound() {
     document.getElementById("buy-panel-heading").textContent = "🛒 P1 Buy Menu (Deploy 5)";
     addLog(`Round ${state.currentRound} • Local 1v1.`, "log-sys");
   } else if (state.isPuzzled) {
-    document.getElementById("phase-text").textContent = `PUZZLED: Place up to 8 pieces ANYWHERE on open tiles!`;
+    document.getElementById("phase-text").textContent = `PUZZLED #${state.currentRound}: Place up to 8 pieces ANYWHERE!`;
     document.getElementById("buy-panel-heading").textContent = `🧩 Counter-Defense (1–8 Pieces)`;
-    addLog(`🧩 PUZZLED R${state.currentRound}: ${state.playerPoints} PTS! Place up to 8 pieces anywhere around the 2 (?) targets.`, "log-sys");
+    addLog(`🧩 PUZZLE #${state.currentRound}: ${state.playerPoints} PTS! Win +10 | Tie +1 | Loss -5 Elo.`, "log-sys");
   } else {
     const lbl = state.customBotConfig ? `${state.customBotConfig.name} (${state.botElo} Elo)` : `Bot: ${state.botElo} Elo`;
     document.getElementById("phase-text").textContent = "BUY PHASE: Deploy all 5 pieces";
@@ -578,7 +582,6 @@ function renderShop() {
 
 function deployBuyPiece(r, c) {
   if (state.phase !== "buy") return;
-  // In Puzzled mode, you can deploy ANYWHERE on any open, unoccupied square!
   if (!state.isPuzzled) {
     if (state.buySide === "player" && r < BOARD_SIZE - 2) return addLog("Deploy P1 pieces in bottom blue rows!", "log-sys");
     if (state.buySide === "bot" && r > 1) return addLog("Deploy P2 pieces in top orange rows!", "log-sys");
@@ -630,7 +633,7 @@ function confirmBuyPhase() {
   document.getElementById("buy-panel").style.display = "none";
   document.getElementById("combat-panel").style.display = "flex";
   document.getElementById("phase-text").textContent = state.isPuzzled
-    ? "PUZZLED LIVE: Crack their defense in 14 moves!"
+    ? "PUZZLED LIVE: Crack their defense in 20 moves!"
     : state.mods.rapid ? "RAPID LIVE: 1:00 (+5s/move)" : "LIVE ROUND: Eliminate Enemy Squad";
   document.getElementById("turn-indicator").textContent = state.isLocal ? "P1 TURN (BLUE)" : "YOUR TURN";
   document.getElementById("turn-indicator").style.color = "var(--accent-green)";
@@ -639,7 +642,7 @@ function confirmBuyPhase() {
   switchMobileGameTab("board");
 
   if (state.mods.rapid) startRapidClock();
-  addLog(state.isPuzzled ? "🧩 PUZZLED LIVE! Break the enemy trap within 14 moves!" : state.mods.rapid ? "⚡ RAPID LIVE! 60-move limit (+5s/move on your clock)." : "Round LIVE!", "log-sys");
+  addLog(state.isPuzzled ? "🧩 PUZZLED LIVE! Break the enemy trap within 20 moves!" : state.mods.rapid ? "⚡ RAPID LIVE! 60-move limit (+5s/move on your clock)." : "Round LIVE!", "log-sys");
   updateHUD(); updateVisionBanner(); renderSquadQuickBar(); renderBoard(); updateCameraToSpectated();
 }
 
@@ -1033,7 +1036,7 @@ function endRound(result) {
   state.playerPoints += p1Base + p1Bonus; state.botPoints += p2Base + p2Bonus; updateHUD();
 
   const winTarget = Math.floor(state.maxRounds / 2) + 1;
-  const done = state.playerScore >= winTarget || state.botScore >= winTarget || state.currentRound >= state.maxRounds;
+  const done = !state.isPuzzled && (state.playerScore >= winTarget || state.botScore >= winTarget || state.currentRound >= state.maxRounds);
 
   const mRewards = document.getElementById("modal-rewards-list"); mRewards.innerHTML = "";
   if (p1Rew.length > 0) {
@@ -1046,6 +1049,35 @@ function endRound(result) {
   } else mRewards.style.display = "none";
 
   const mTitle = document.getElementById("modal-title"), mDesc = document.getElementById("modal-desc"), mBtn = document.getElementById("modal-btn");
+
+  if (state.isPuzzled) {
+    const cur = getPlayerElo();
+    const mult = getEloMultiplier(state.mods);
+    let puzzleEloMsg = "";
+    if (state.mods.trainer) {
+      puzzleEloMsg = `Trainer Mode: 0 Elo (${cur} Elo)`;
+    } else if (result === "win") {
+      const g = Math.round(10 * mult);
+      const updated = savePlayerElo(cur + g);
+      puzzleEloMsg = `🏆 +${g} Elo! (Rating: ${updated} Elo)`;
+    } else if (result === "tie") {
+      const g = Math.max(1, Math.round(1 * mult));
+      const updated = savePlayerElo(cur + g);
+      puzzleEloMsg = `🤝 +${g} Elo! (Rating: ${updated} Elo)`;
+    } else {
+      const l = Math.min(cur - 100, 5);
+      const updated = savePlayerElo(cur - l);
+      puzzleEloMsg = l > 0 ? `📉 -${l} Elo (Rating: ${updated} Elo)` : `Rating protected (${cur} Elo)`;
+    }
+
+    mTitle.textContent = result === "win" ? "PUZZLE SOLVED!" : result === "loss" ? "PUZZLE FAILED" : "PUZZLE TIED";
+    mDesc.textContent = `${puzzleEloMsg} • Next puzzle rolls a fresh 3–20 PTS budget & 2 new targets!`;
+    mBtn.textContent = `Next Puzzle (#${state.currentRound + 1})`;
+    mBtn.onclick = nextRound;
+    document.getElementById("modal-overlay").style.display = "flex";
+    return;
+  }
+
   if (done) {
     const won = state.playerScore > state.botScore, lost = state.botScore > state.playerScore;
     let eloNote = "";
@@ -1064,9 +1096,7 @@ function endRound(result) {
     mBtn.textContent = "Return to Mode Select"; mBtn.onclick = returnToMenu;
   } else {
     mTitle.textContent = result === "win" ? `ROUND WON! (+${p1Base + p1Bonus} PTS)` : result === "loss" ? `ROUND LOST (+${p1Base + p1Bonus} PTS)` : `TACTICAL TIE (+${p1Base + p1Bonus} PTS)`;
-    mDesc.textContent = state.isPuzzled
-      ? `Next puzzle will roll a fresh 3–20 PTS budget and 2 new mystery targets!`
-      : `Base: +${p1Base} pts${p1Bonus > 0 ? ` + ${p1Bonus} bonus` : ""} (Total: ${state.playerPoints} pts).`;
+    mDesc.textContent = `Base: +${p1Base} pts${p1Bonus > 0 ? ` + ${p1Bonus} bonus` : ""} (Total: ${state.playerPoints} pts).`;
     mBtn.textContent = `Proceed to Round ${state.currentRound + 1}`; mBtn.onclick = nextRound;
   }
   document.getElementById("modal-overlay").style.display = "flex";
@@ -1104,7 +1134,6 @@ function renderBoard() {
     } else {
       if (state.tileColors[r]?.[c]) cell.style.backgroundColor = state.tileColors[r][c];
       const isPinged = state.isPuzzled && state.phase === "buy" && state.puzzlePings.some(pg => pg.r === r && pg.c === c);
-      // In Puzzled buy phase, the entire map is un-fogged so you can place pieces anywhere
       const isVis = (state.isLocal || (state.isPuzzled && state.phase === "buy")) ? true : (state.phase === "buy" ? r >= BOARD_SIZE - 4 : vis[r][c]);
       if (!isVis) cell.classList.add("fog");
       if (isPinged) cell.classList.add("puzzle-ping");
@@ -1157,7 +1186,9 @@ function getPieceAt(r, c) { return state.pieces.find(p => p.r === r && p.c === c
 
 function updateHUD() {
   const cfg = MODES[state.modeKey];
-  document.getElementById("hud-round").textContent = `Round ${state.currentRound} / ${state.maxRounds}`;
+  document.getElementById("hud-round").textContent = state.isPuzzled
+    ? `Puzzle #${state.currentRound} (∞)`
+    : `Round ${state.currentRound} / ${state.maxRounds}`;
   if (state.isLocal) {
     document.getElementById("hud-mode").textContent = "Local 1v1";
     document.getElementById("hud-p-score").textContent = `P1: ${state.playerScore}`;
