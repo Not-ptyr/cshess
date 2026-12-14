@@ -131,6 +131,14 @@ function destroyPeerSession() {
   net.eventSeqCounter = 0;
   net.combatStartedForRound = 0;
   hideOpponentReadyBadge();
+  setOnlineDrawButtonVisibility(false);
+}
+
+function setOnlineDrawButtonVisibility(hide) {
+  const drawBtn = document.querySelector('#combat-panel button[onclick="offerDraw()"]');
+  if (drawBtn) {
+    drawBtn.style.display = hide ? "none" : "inline-block";
+  }
 }
 
 function updateOpponentReadyBadge() {
@@ -467,6 +475,7 @@ function initOnlineMatchState(role, oppElo, sharedWalls = null, sharedColors = n
   document.getElementById("game-screen").style.display = "flex";
   document.getElementById("hud-bar").style.display = "flex";
   document.getElementById("btn-zoom").textContent = "🔍 Zoom: Tactical (1.35x)";
+  setOnlineDrawButtonVisibility(true);
 
   setupOnlineRound(sharedWalls, sharedColors);
 }
@@ -518,6 +527,7 @@ function setupOnlineRound(sharedWalls = null, sharedColors = null) {
   document.getElementById("trainer-feedback-banner").style.display = "none";
   document.getElementById("btn-trainer-undo").style.display = state.mods.trainer ? "block" : "none";
   document.getElementById("tab-btn-menu").textContent = "🛒 Buy Menu";
+  setOnlineDrawButtonVisibility(true);
 
   const clockEl = document.getElementById("hud-clock");
   if (state.mods.rapid) {
@@ -565,11 +575,6 @@ function handleNetPacket(msg) {
       addLog("⏱️ Opponent ran out of time on the Rapid clock!", "log-sys");
       endOnlineRound("win");
     }
-  } else if (msg.type === "DRAW_OFFER") {
-    if (state.phase === "play") {
-      addLog("🤝 Opponent agreed to a Tactical Tie!", "log-sys");
-      endOnlineRound("tie");
-    }
   } else if (msg.type === "FORFEIT") {
     if (state.phase === "play") {
       addLog("🏳️ Opponent forfeited the round!", "log-sys");
@@ -613,6 +618,7 @@ function tryStartOnlineCombat() {
   net.combatStartedForRound = state.currentRound;
 
   hideOpponentReadyBadge();
+  setOnlineDrawButtonVisibility(true);
   state.botPoints = net.oppPendingPoints;
   state.pieces = state.pieces.filter(p => p.owner === "player");
 
@@ -738,12 +744,26 @@ function applyRemoteUndo(fromR, fromC, toR, toC, restoredCaptured) {
   addLog("↩️ Opponent used Trainer Undo!", "log-sys");
 }
 
+function isOneVsOneNonQueenStalemate() {
+  const pAlive = state.pieces.filter(x => x.owner === "player").length;
+  const bAlive = state.pieces.filter(x => x.owner === "bot").length;
+  if (pAlive === 1 && bAlive === 1 && !state.pieces.some(x => x.type === "queen")) {
+    return true;
+  }
+  return false;
+}
+
 function checkOnlineRoundEnd() {
   const p = state.pieces.filter(x => x.owner === "player").length;
   const b = state.pieces.filter(x => x.owner === "bot").length;
   if (!b && !p) { endOnlineRound("tie"); return true; }
   if (!b) { endOnlineRound("win"); return true; }
   if (!p) { endOnlineRound("loss"); return true; }
+  if (isOneVsOneNonQueenStalemate()) {
+    addLog("🤝 1v1 Endgame (No Queens) — Automatic Tactical Tie!", "log-sys");
+    endOnlineRound("tie");
+    return true;
+  }
   const lim = getOnlineTurnLimit();
   if (lim !== Infinity && state.turnCount > lim) {
     addLog(`⏱️ ${lim}-move limit reached! Tactical Tie.`, "log-sys");
@@ -1035,11 +1055,11 @@ undoTrainerMove = function() {
 
 const _origOfferDraw = offerDraw;
 offerDraw = function() {
-  if (!state.isOnline) return _origOfferDraw();
-  if (state.phase === "play") {
-    sendNetPacket({ type: "DRAW_OFFER" });
-    endOnlineRound("tie");
+  if (state.isOnline) {
+    addLog("🚫 Tactical Tie is disabled in Online 1v1! Fight to the finish or Forfeit.", "log-sys");
+    return;
   }
+  _origOfferDraw();
 };
 
 const _origForfeitRound = forfeitRound;
@@ -1053,7 +1073,10 @@ forfeitRound = function() {
 
 const _origReturnToMenu = returnToMenu;
 returnToMenu = function() {
-  if (!state.isOnline) return _origReturnToMenu();
+  if (!state.isOnline) {
+    setOnlineDrawButtonVisibility(false);
+    return _origReturnToMenu();
+  }
   if (state.matchStarted && state.phase !== "over") {
     sendNetPacket({ type: "FORFEIT" });
     finishOnlineMatch(false, "You abandoned the online match!");
@@ -1064,6 +1087,17 @@ returnToMenu = function() {
   }
   destroyPeerSession();
   exitToMenuClean();
+};
+
+// Also enforce automatic 1v1 (non-Queen) Tactical Tie in Solo & Local 1v1 modes
+const _origCheckRoundEnd = checkRoundEnd;
+checkRoundEnd = function() {
+  if (!state.isOnline && state.phase === "play" && isOneVsOneNonQueenStalemate()) {
+    addLog("🤝 1v1 Endgame (No Queens) — Automatic Tactical Tie!", "log-sys");
+    endRound("tie");
+    return true;
+  }
+  return _origCheckRoundEnd();
 };
 
 // Auto-open & join if opened via invite link (e.g., not-ptyr.github.io/cshess/#QXFG)
