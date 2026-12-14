@@ -203,6 +203,41 @@ function renderOnlineBuySquadBar() {
   updateOpponentReadyBadge();
 }
 
+function deployOnlinePieceDirect(r, c) {
+  if (!state.isOnline || state.phase !== "buy" || net.myBuyLocked) return;
+  if (r < BOARD_SIZE - 2) {
+    addLog("Deploy your pieces in the blue bottom rows!", "log-sys");
+    return;
+  }
+  if (state.walls[r][c] || getPieceAt(r, c)) return;
+
+  const myPieces = state.pieces.filter(p => p.owner === "player");
+  if (myPieces.length >= 5) return;
+
+  const def = PIECE_DEFS[state.selectedShopType];
+  if (!def || state.playerPoints < def.cost) return;
+
+  state.playerPoints -= def.cost;
+  const np = {
+    id: "p_" + Math.random().toString(36).slice(2, 8),
+    owner: "player",
+    type: state.selectedShopType,
+    r,
+    c,
+    reachedEnd: false
+  };
+  state.pieces.push(np);
+  state.spectatedPieceId = np.id;
+  if (state.playerPoints < PIECE_DEFS[state.selectedShopType].cost) {
+    state.selectedShopType = "pawn";
+  }
+
+  updateOnlineHUD();
+  renderShop();
+  renderOnlineBuySquadBar();
+  renderBoard();
+}
+
 async function openOnlineLobby(autoJoinCode = null) {
   document.getElementById("menu-screen").style.display = "none";
   document.getElementById("editor-screen").style.display = "none";
@@ -822,7 +857,17 @@ function updateOnlineHUD() {
   document.getElementById("hud-points").textContent = `💰 ${state.playerPoints} PTS`;
 }
 
-// Fast local-first deployment & instant Squad Bar updates
+// Intercept board clicks directly during Online Buy Phase so pieces & Squad Bar update on the exact same click
+const _origHandleCellClick = handleCellClick;
+handleCellClick = function(r, c) {
+  if (state.isOnline && state.phase === "buy") {
+    if (state.arrows.length > 0 || state.highlights.length > 0) clearAnnotations();
+    deployOnlinePieceDirect(r, c);
+    return;
+  }
+  _origHandleCellClick(r, c);
+};
+
 const _origRenderShop = renderShop;
 renderShop = function() {
   _origRenderShop();
@@ -831,34 +876,8 @@ renderShop = function() {
 
 const _origDeployBuyPiece = deployBuyPiece;
 deployBuyPiece = function(r, c) {
-  if (!state.isOnline) return _origDeployBuyPiece(r, c);
-  if (state.phase !== "buy" || net.myBuyLocked) return;
-  if (r < BOARD_SIZE - 2) return addLog("Deploy your pieces in the blue bottom rows!", "log-sys");
-  if (state.walls[r][c] || getPieceAt(r, c)) return;
-
-  const myPieces = state.pieces.filter(p => p.owner === "player");
-  if (myPieces.length >= 5) return;
-
-  const def = PIECE_DEFS[state.selectedShopType];
-  if (!def || state.playerPoints < def.cost) return;
-
-  state.playerPoints -= def.cost;
-  const np = {
-    id: "p_" + Math.random().toString(36).slice(2, 8),
-    owner: "player",
-    type: state.selectedShopType,
-    r,
-    c,
-    reachedEnd: false
-  };
-  state.pieces.push(np);
-  state.spectatedPieceId = np.id;
-  if (state.playerPoints < PIECE_DEFS[state.selectedShopType].cost) state.selectedShopType = "pawn";
-
-  updateOnlineHUD();
-  renderShop();
-  renderOnlineBuySquadBar();
-  renderBoard();
+  if (state.isOnline) return deployOnlinePieceDirect(r, c);
+  _origDeployBuyPiece(r, c);
 };
 
 const _origRefundPiece = refundPiece;
@@ -868,6 +887,7 @@ refundPiece = function(id) {
   if (state.isOnline) {
     updateOnlineHUD();
     renderOnlineBuySquadBar();
+    renderBoard();
   }
 };
 
@@ -878,6 +898,7 @@ clearPurchases = function() {
   if (state.isOnline) {
     updateOnlineHUD();
     renderOnlineBuySquadBar();
+    renderBoard();
   }
 };
 
