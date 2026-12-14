@@ -1,23 +1,19 @@
 hellooo!!!
 go to: not-ptyr.github.io/cshess/ to play. please.
 
-also tis is Version 1.2.7 "MULTIPLAYER Repatched Patch Patch"
+also tis is Version 1.2.7 "Multiplayer Fixups"
 Change Log:
 !! - Major
 ! - Important
 ^ - Note
 
-^ said patch there a lot, didnt i?
+! Instant Tactical Tie once both teams are down to a 1v1 and do NOT have a queen.
+ ^ if you had inf moves you'd just play tag until the end of time
 
-!! Fixed your board becoming a Hellish blackspace once you tried zooming in and out in online play.
- ^ This was caused by the Realtime Database basically exiling the tiles that were null (empty)
+! Tactical Tie (button) has been removed from Online Play.
+
 
 Previous Patch:
 
-!! You can now play Multiplayer accross the globe!
-  ^ this was in the Multiplayer Patch (1.2.5)
-  
-! Patch fixed pieces not showing up in Online Play
-
-! Online Elo now starts at 200
-  ^ Online Elo and Perma Elo are 2 different values. Both can be faked - Don't trust them.
+!! Fixed your board becoming a Hellish blackspace once you tried zooming in and out in online play.
+ ^ This was caused by a rendering issue and slight scaling problems on mobile.
