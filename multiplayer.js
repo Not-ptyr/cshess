@@ -747,10 +747,16 @@ function applyRemoteUndo(fromR, fromC, toR, toC, restoredCaptured) {
 function isOneVsOneNonQueenStalemate() {
   const pAlive = state.pieces.filter(x => x.owner === "player").length;
   const bAlive = state.pieces.filter(x => x.owner === "bot").length;
-  if (pAlive === 1 && bAlive === 1 && !state.pieces.some(x => x.type === "queen")) {
-    return true;
-  }
-  return false;
+  if (pAlive !== 1 || bAlive !== 1) return false;
+  if (state.pieces.some(x => x.type === "queen")) return false;
+
+  // Do NOT trigger a tie if either remaining piece currently has an immediate retake or final blow available
+  const immediateCapturePossible = state.pieces.some(p =>
+    getValidMoves(p).some(m => m.isCapture)
+  );
+  if (immediateCapturePossible) return false;
+
+  return true;
 }
 
 function checkOnlineRoundEnd() {
@@ -760,7 +766,7 @@ function checkOnlineRoundEnd() {
   if (!b) { endOnlineRound("win"); return true; }
   if (!p) { endOnlineRound("loss"); return true; }
   if (isOneVsOneNonQueenStalemate()) {
-    addLog("🤝 1v1 Endgame (No Queens) — Automatic Tactical Tie!", "log-sys");
+    addLog("🤝 1v1 Endgame (No Queens & No Immediate Retake) — Automatic Tactical Tie!", "log-sys");
     endOnlineRound("tie");
     return true;
   }
@@ -1089,11 +1095,11 @@ returnToMenu = function() {
   exitToMenuClean();
 };
 
-// Also enforce automatic 1v1 (non-Queen) Tactical Tie in Solo & Local 1v1 modes
+// Also enforce automatic 1v1 (non-Queen & no immediate retake/final blow) Tactical Tie in Solo & Local 1v1 modes
 const _origCheckRoundEnd = checkRoundEnd;
 checkRoundEnd = function() {
   if (!state.isOnline && state.phase === "play" && isOneVsOneNonQueenStalemate()) {
-    addLog("🤝 1v1 Endgame (No Queens) — Automatic Tactical Tie!", "log-sys");
+    addLog("🤝 1v1 Endgame (No Queens & No Immediate Retake) — Automatic Tactical Tie!", "log-sys");
     endRound("tie");
     return true;
   }
