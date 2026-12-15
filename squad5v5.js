@@ -101,6 +101,8 @@ let squad5 = {
   turnQueue: [],
   turnIdx: 0,
   chatTimers: [],
+  deployTimers: [],
+  alliesDeployedCount: 0,
   threatenedSquares: [], // [{ r, c }] allies requesting cover
   allyPings: [], // [{ r, c }] green highlights from ally callouts
   allyArrows: [] // [{ fromR, fromC, toR, toC }] green arrows from ally callouts
@@ -206,6 +208,8 @@ function switchSquad5MobileTab(tab) {
 function clearSquad5ChatTimers() {
   squad5.chatTimers.forEach(id => clearTimeout(id));
   squad5.chatTimers = [];
+  squad5.deployTimers.forEach(id => clearTimeout(id));
+  squad5.deployTimers = [];
 }
 
 function queueSquadMessage(speaker, text, isImportant = false, toEnemyFeed = false, delayMs = 0) {
@@ -238,35 +242,54 @@ function pickCallout(persona, category, vars = {}) {
   return line;
 }
 
+function getMySquad5Piece() {
+  return state.pieces.find(p => p.owner === "player" && p.squadSlot === 0);
+}
+
 function renderSquad5BuySquadBar() {
   if (!squad5.active || state.phase !== "buy") return;
-  const myPieces = state.pieces.filter(p => p.owner === "player");
+  const myPiece = getMySquad5Piece();
   const rosterBar = document.getElementById("roster-bar");
   const countEl = document.getElementById("roster-count");
-  if (countEl) countEl.textContent = `${myPieces.length} / 1`;
+  if (countEl) countEl.textContent = `You: ${myPiece ? 1 : 0}/1 • Allies: ${squad5.alliesDeployedCount}/4`;
 
   if (rosterBar) {
     rosterBar.innerHTML = "";
-    myPieces.forEach(p => {
-      const def = PIECE_DEFS[p.type];
+    if (myPiece) {
+      const def = PIECE_DEFS[myPiece.type];
       const chip = document.createElement("div");
       chip.className = "roster-chip";
-      chip.innerHTML = `<span>${def.symbol} ${def.name}</span> <button type="button" onclick="refundPiece('${p.id}')">×</button>`;
+      chip.innerHTML = `<span>${def.symbol} ${def.name} (You)</span> <button type="button" onclick="refundMySquad5Piece()">×</button>`;
       rosterBar.appendChild(chip);
-    });
+    }
   }
 
   const readyBtn = document.getElementById("btn-ready");
   if (readyBtn) {
-    if (myPieces.length < 1) {
+    if (!myPiece) {
       readyBtn.disabled = true;
       readyBtn.textContent = "Deploy Your 1 Piece";
+    } else if (squad5.alliesDeployedCount < 4) {
+      readyBtn.disabled = true;
+      readyBtn.textContent = `Allies Buying (${squad5.alliesDeployedCount}/4)...`;
     } else {
       readyBtn.disabled = false;
       readyBtn.textContent = "Lock In & Start 5v5";
     }
   }
   document.getElementById("hud-points").textContent = `💰 YOUR WALLET: ${state.playerPoints} PTS`;
+}
+
+function refundMySquad5Piece() {
+  if (!squad5.active || state.phase !== "buy") return;
+  const idx = state.pieces.findIndex(p => p.owner === "player" && p.squadSlot === 0);
+  if (idx !== -1) {
+    state.playerPoints += PIECE_DEFS[state.pieces[idx].type].cost;
+    state.pieces.splice(idx, 1);
+    renderShop();
+    renderSquad5BuySquadBar();
+    renderBoard();
+  }
 }
 
 function deploySquad5PieceDirect(r, c) {
@@ -277,8 +300,7 @@ function deploySquad5PieceDirect(r, c) {
   }
   if (state.walls[r][c] || getPieceAt(r, c)) return;
 
-  const myPieces = state.pieces.filter(p => p.owner === "player");
-  if (myPieces.length >= 1) {
+  if (getMySquad5Piece()) {
     addLog("You control 1 piece in 5v5 Squad Sim! Click × in Squad to swap.", "log-sys");
     return;
   }
@@ -347,6 +369,7 @@ function setupSquad5Round() {
   squad5.members = [];
   squad5.turnQueue = [];
   squad5.turnIdx = 0;
+  squad5.alliesDeployedCount = 0;
   squad5.threatenedSquares = [];
   squad5.allyPings = [];
   squad5.allyArrows = [];
@@ -374,7 +397,7 @@ function setupSquad5Round() {
   document.getElementById("buy-panel").style.display = "flex";
   document.getElementById("combat-panel").style.display = "none";
   document.getElementById("combat-log").innerHTML = "";
-  document.getElementById("phase-text").textContent = "5v5 BUY: Deploy YOUR 1 Piece (4 AI Allies Ready)";
+  document.getElementById("phase-text").textContent = "5v5 BUY PHASE: Squad Gearing Up — Deploy YOUR 1 Piece!";
   document.getElementById("buy-panel-heading").textContent = "🛒 Buy YOUR 1 Piece";
   document.getElementById("hud-mode").textContent = "5v5 Squad Sim";
   document.getElementById("hud-round").textContent = `Round ${state.currentRound} / ${state.maxRounds}`;
@@ -383,13 +406,39 @@ function setupSquad5Round() {
   document.getElementById("hud-points").textContent = `💰 YOUR WALLET: ${state.playerPoints} PTS`;
   document.getElementById("move-counter").textContent = state.mods.infinite ? "Cycle 1 / ∞" : "Cycle 1 / 45";
 
-  queueSquadMessage("Ptyr 1", `got ${squad5.allyWallets[1]} pts saved up, buying smart.`, false, false, 200);
-  queueSquadMessage("Mitten 1", `Wallet: ${squad5.allyWallets[3]} pts. Ready to coordinate.`, false, false, 650);
+  queueSquadMessage("Ptyr 1", `got ${squad5.allyWallets[1]} pts saved up, buying smart.`, false, false, 150);
+  queueSquadMessage("Mitten 1", `Wallet: ${squad5.allyWallets[3]} pts. Ready to coordinate.`, false, false, 450);
 
   renderShop();
   renderSquad5BuySquadBar();
   renderBoard();
   focusCameraOn(BOARD_SIZE - 2, BOARD_SIZE / 2);
+
+  // Simulate CS2 Buy Phase live: AI squadmates buy & deploy one by one BEFORE/WHILE you pick your spot!
+  const allySpecs = [
+    { slot: 1, persona: "ptyr", label: "Ptyr 1" },
+    { slot: 2, persona: "ptyr", label: "Ptyr 2" },
+    { slot: 3, persona: "mitten", label: "Mitten 1" },
+    { slot: 4, persona: "mitten", label: "Mitten 2" }
+  ];
+
+  let rolloutDelay = 250;
+  allySpecs.forEach(sp => {
+    rolloutDelay += 250 + Math.floor(Math.random() * 350);
+    const tid = setTimeout(() => {
+      if (!squad5.active || state.phase !== "buy") return;
+      const res = squad5BotBuySinglePiece(squad5.allyWallets[sp.slot], sp.persona, "ally", sp.slot);
+      squad5.allyWallets[sp.slot] = res.newWallet;
+      squad5.members.push({ slot: sp.slot, side: "ally", persona: sp.persona, label: sp.label, pieceId: res.pieceId });
+      squad5.alliesDeployedCount++;
+
+      const def = PIECE_DEFS[res.type];
+      addLog(`🛒 ${sp.label} deployed ${def.symbol} ${def.name} (${res.newWallet} pts left)`, "log-sys");
+      renderSquad5BuySquadBar();
+      renderBoard();
+    }, rolloutDelay);
+    squad5.deployTimers.push(tid);
+  });
 }
 
 function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
@@ -433,30 +482,15 @@ function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
     squadSlot: slotIdx
   });
 
-  return { pieceId, newWallet };
+  return { pieceId, newWallet, type };
 }
 
 function startSquad5Combat() {
-  const myPiece = state.pieces.find(p => p.owner === "player");
-  if (!myPiece) return;
-  myPiece.squadSlot = 0;
+  const myPiece = getMySquad5Piece();
+  if (!myPiece || squad5.alliesDeployedCount < 4) return;
   squad5.allyWallets[0] = state.playerPoints;
 
-  squad5.members = [
-    { slot: 0, side: "ally", persona: "player", label: "You", pieceId: myPiece.id }
-  ];
-
-  const allySpecs = [
-    { slot: 1, persona: "ptyr", label: "Ptyr 1" },
-    { slot: 2, persona: "ptyr", label: "Ptyr 2" },
-    { slot: 3, persona: "mitten", label: "Mitten 1" },
-    { slot: 4, persona: "mitten", label: "Mitten 2" }
-  ];
-  allySpecs.forEach(sp => {
-    const res = squad5BotBuySinglePiece(squad5.allyWallets[sp.slot], sp.persona, "ally", sp.slot);
-    squad5.allyWallets[sp.slot] = res.newWallet;
-    squad5.members.push({ slot: sp.slot, side: "ally", persona: sp.persona, label: sp.label, pieceId: res.pieceId });
-  });
+  squad5.members.unshift({ slot: 0, side: "ally", persona: "player", label: "You", pieceId: myPiece.id });
 
   const enemySpecs = [
     { slot: 0, persona: "ptyr", label: "Ptyr 1 (Enemy)" },
@@ -574,16 +608,23 @@ function advanceSquad5Turn() {
   }
 }
 
-function findDefenderOfSquare(r, c, defenderOwner) {
-  for (const p of state.pieces.filter(x => x.owner === defenderOwner)) {
-    if (p.r === r && p.c === c) continue;
+// Fast precomputed attack lookup map so 5v5 AI turns run with 0ms CPU lag
+function buildAttackGridForOwner(attackerOwner) {
+  const attacked = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+  for (const p of state.pieces) {
+    if (p.owner !== attackerOwner) continue;
     if (p.type === "pawn") {
-      if (Math.abs(p.r - r) === 1 && Math.abs(p.c - c) === 1) return p;
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        const nr = p.r + dr, nc = p.c + dc;
+        if (inBounds(nr, nc) && !state.walls[nr][nc] && !attacked[nr][nc]) attacked[nr][nc] = p;
+      }
       continue;
     }
-    if (getValidMoves(p).some(m => m.r === r && m.c === c)) return p;
+    for (const m of getValidMoves(p)) {
+      if (!attacked[m.r][m.c]) attacked[m.r][m.c] = p;
+    }
   }
-  return null;
+  return attacked;
 }
 
 function executeSquad5BotTurn(member, piece) {
@@ -598,9 +639,10 @@ function executeSquad5BotTurn(member, piece) {
   const myOwner = isAlly ? "player" : "bot";
   const oppOwner = isAlly ? "bot" : "player";
   const vis = computeVisibility(myOwner);
+  const oppAttackGrid = buildAttackGridForOwner(oppOwner);
 
   // Check if this ally is currently threatened by an enemy piece
-  const attacker = findDefenderOfSquare(piece.r, piece.c, oppOwner);
+  const attacker = oppAttackGrid[piece.r][piece.c];
   if (isAlly && attacker && vis[attacker.r][attacker.c]) {
     squad5.threatenedSquares.push({ r: piece.r, c: piece.c });
     squad5.allyPings.push({ r: piece.r, c: piece.c });
@@ -613,21 +655,19 @@ function executeSquad5BotTurn(member, piece) {
   for (const m of moves) {
     const target = getPieceAt(m.r, m.c);
     const canSee = target ? vis[target.r][target.c] : false;
-    const defender = target && canSee ? findDefenderOfSquare(m.r, m.c, oppOwner) : null;
+    const defender = target && canSee ? oppAttackGrid[m.r][m.c] : null;
     let score = Math.random() * (member.persona === "mitten" ? 1.5 : 4.0);
 
     if (target && canSee) {
       const tVal = (PIECE_DEFS[target.type].cost + 3) * 14;
       const myVal = (PIECE_DEFS[piece.type].cost + 2) * 10;
       if (member.persona === "ptyr") {
-        // Ptyr plays aggressively and sometimes takes risky/bad trades
         score += defender ? (tVal - myVal * 0.45 + 14) : (tVal + 55);
       } else {
         score += defender ? (tVal - myVal * 0.85) : (tVal + 48);
       }
     }
 
-    // Mitten coordinates with teammates and covers threatened allies!
     if (isAlly) {
       for (const ts of squad5.threatenedSquares) {
         if (Math.hypot(m.r - ts.r, m.c - ts.c) <= 2.2) {
@@ -635,17 +675,18 @@ function executeSquad5BotTurn(member, piece) {
         }
       }
       if (member.persona === "mitten") {
-        for (const ally of state.pieces.filter(p => p.owner === "player" && p.id !== piece.id)) {
-          if (Math.hypot(m.r - ally.r, m.c - ally.c) <= 2.5) score += 7;
+        for (const ally of state.pieces) {
+          if (ally.owner === "player" && ally.id !== piece.id && Math.hypot(m.r - ally.r, m.c - ally.c) <= 2.5) {
+            score += 7;
+          }
         }
       }
     }
 
-    if (findDefenderOfSquare(m.r, m.c, oppOwner) && (!target || !canSee)) {
+    if (oppAttackGrid[m.r][m.c] && (!target || !canSee)) {
       score -= member.persona === "mitten" ? 36 : 14;
     }
 
-    // Ptyr pushes forward aggressively
     if (member.persona === "ptyr") {
       const forwardProgress = isAlly ? (BOARD_SIZE - 1 - m.r) : m.r;
       score += forwardProgress * 1.4;
@@ -657,7 +698,7 @@ function executeSquad5BotTurn(member, piece) {
 
   scoredMoves.sort((a, b) => b.score - a.score);
 
-  // Human-like blunders: Ptyr fumbles ~20% of the time; Mitten occasionally blunders (~14%) despite deep strategy
+  // Human-like blunders: Ptyr fumbles ~20% of the time; Mitten occasionally blunders (~14%)
   const blunderRate = member.persona === "ptyr" ? 0.20 : 0.14;
   let bestAct = scoredMoves[0];
   if (scoredMoves.length > 1 && Math.random() < blunderRate) {
@@ -667,32 +708,6 @@ function executeSquad5BotTurn(member, piece) {
 
   const chosen = bestAct.move;
   const fromR = piece.r, fromC = piece.c;
-
-  // Ally visual pings & callouts before moving
-  if (isAlly) {
-    for (const nm of getValidMoves(piece)) {
-      const spotted = getPieceAt(nm.r, nm.c);
-      if (spotted && spotted.owner === "bot" && vis[spotted.r][spotted.c]) {
-        const guard = findDefenderOfSquare(spotted.r, spotted.c, "bot");
-        squad5.allyPings.push({ r: spotted.r, c: spotted.c });
-        if (guard) {
-          squad5.allyArrows.push({ fromR: guard.r, fromC: guard.c, toR: spotted.r, toC: spotted.c });
-          const line = pickCallout(member.persona, "protected", {
-            targettedPiece: PIECE_DEFS[spotted.type].name,
-            protectingPiece: PIECE_DEFS[guard.type].name
-          });
-          queueSquadMessage(member.label, line, true, false, 200);
-        } else {
-          squad5.allyArrows.push({ fromR: chosen.r, fromC: chosen.c, toR: spotted.r, toC: spotted.c });
-          const line = pickCallout(member.persona, "free", {
-            targettedPiece: PIECE_DEFS[spotted.type].name
-          });
-          queueSquadMessage(member.label, line, true, false, 200);
-        }
-        break;
-      }
-    }
-  }
 
   // Resolve capture & +1 PT personal kill reward
   if (bestAct.target) {
@@ -705,10 +720,10 @@ function executeSquad5BotTurn(member, piece) {
     if (victimMember && victimMember.side === "ally" && victimMember.persona !== "player") {
       squad5.allyPings.push({ r: victim.r, c: victim.c });
       const deadLine = pickCallout(victimMember.persona, "dead");
-      queueSquadMessage(victimMember.label, deadLine, true, false, 280);
+      queueSquadMessage(victimMember.label, deadLine, true, false, 240);
     } else if (victimMember && victimMember.side === "enemy") {
       const taunt = pickCallout(victimMember.persona, "enemyTaunt", { piece: PIECE_DEFS[victim.type].name });
-      queueSquadMessage(victimMember.label, taunt, false, true, 350);
+      queueSquadMessage(victimMember.label, taunt, false, true, 300);
     }
 
     const hist = (victim.owner === "player" ? state.playerRosterHistory : state.botRosterHistory).find(h => h.id === victim.id);
@@ -719,6 +734,32 @@ function executeSquad5BotTurn(member, piece) {
   piece.r = chosen.r;
   piece.c = chosen.c;
   squad5.threatenedSquares = squad5.threatenedSquares.filter(s => !(s.r === fromR && s.c === fromC));
+
+  // Ally visual pings & callouts from their new position
+  if (isAlly) {
+    for (const nm of getValidMoves(piece)) {
+      const spotted = getPieceAt(nm.r, nm.c);
+      if (spotted && spotted.owner === "bot" && vis[spotted.r][spotted.c]) {
+        const guard = oppAttackGrid[spotted.r][spotted.c];
+        squad5.allyPings.push({ r: spotted.r, c: spotted.c });
+        if (guard) {
+          squad5.allyArrows.push({ fromR: guard.r, fromC: guard.c, toR: spotted.r, toC: spotted.c });
+          const line = pickCallout(member.persona, "protected", {
+            targettedPiece: PIECE_DEFS[spotted.type].name,
+            protectingPiece: PIECE_DEFS[guard.type].name
+          });
+          queueSquadMessage(member.label, line, true, false, 180);
+        } else {
+          squad5.allyArrows.push({ fromR: chosen.r, fromC: chosen.c, toR: spotted.r, toC: spotted.c });
+          const line = pickCallout(member.persona, "free", {
+            targettedPiece: PIECE_DEFS[spotted.type].name
+          });
+          queueSquadMessage(member.label, line, true, false, 180);
+        }
+        break;
+      }
+    }
+  }
 
   updateVisionBanner();
   renderSquadQuickBar();
@@ -792,7 +833,7 @@ handleCellClick = function(r, c) {
       const victimMember = squad5.members.find(m => m.pieceId === target.id);
       if (victimMember) {
         const taunt = pickCallout(victimMember.persona, "enemyTaunt", { piece: PIECE_DEFS[target.type].name });
-        queueSquadMessage(victimMember.label, taunt, false, true, 400);
+        queueSquadMessage(victimMember.label, taunt, false, true, 300);
       }
       const hist = state.botRosterHistory.find(h => h.id === target.id);
       if (hist) { hist.alive = false; hist.deathR = target.r; hist.deathC = target.c; }
@@ -818,26 +859,26 @@ renderShop = function() {
 
 const _s5RefundPiece = refundPiece;
 refundPiece = function(id) {
-  _s5RefundPiece(id);
   if (squad5.active) {
-    renderSquad5BuySquadBar();
-    renderBoard();
+    refundMySquad5Piece();
+    return;
   }
+  _s5RefundPiece(id);
 };
 
 const _s5ClearPurchases = clearPurchases;
 clearPurchases = function() {
-  _s5ClearPurchases();
   if (squad5.active) {
-    renderSquad5BuySquadBar();
-    renderBoard();
+    refundMySquad5Piece();
+    return;
   }
+  _s5ClearPurchases();
 };
 
 const _s5ConfirmBuyPhase = confirmBuyPhase;
 confirmBuyPhase = function() {
   if (!squad5.active) return _s5ConfirmBuyPhase();
-  if (state.pieces.filter(p => p.owner === "player").length < 1) return;
+  if (!getMySquad5Piece() || squad5.alliesDeployedCount < 4) return;
   startSquad5Combat();
 };
 
