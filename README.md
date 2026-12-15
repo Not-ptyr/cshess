@@ -1,18 +1,18 @@
 hellooo!!!
 go to: not-ptyr.github.io/cshess/ to play. please.
 
-also tis is Version 1.2.8 "Tying Knots"
+also tis is Version 1.3 "Squads"
 Change Log:
 !! - Major
 ! - Important
 ^ - Note
 
-! Auto-Tactical Tie sees whether you can retake or not before ending the round.
- ^ genuinely got ragebaited i almost won a match against Mitten
+!! THE NEW 5V5 SQUADS UPDATE!
+ ^ i genuinely wont bother adding a multiplayer version, you cannot tell me you'll get directly 10 fucking people together on one room, also probably database intensive
+
+! THE FEATURES INCLUDE: DIFFERENTBOT DIALOGUES, HIGHLIGHTS, ACTUALLY AWESOME NEW SQUAD CHAT WHERE YOUR ALLIES SAY RANDOM STUFF! THEY'RE QUITE A BIT INTELLIGENT!!.. i hope so atleast. we'll see..
 
 
 Previous Patch:
-! Instant Tactical Tie once both teams are down to a 1v1 and do NOT have a queen.
- ^ if you had inf moves you'd just play tag until the end of time
-
-! Tactical Tie (button) has been removed from Online Play.
+! Auto-Tactical Tie sees whether you can retake or not before ending the round.
+ ^ genuinely got ragebaited i almost won a match against Mitten
