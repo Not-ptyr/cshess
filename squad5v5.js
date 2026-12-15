@@ -33,6 +33,14 @@ const SQUAD_CALLOUTS = {
       "Duuude...",
       "Don't get too cocky, these guys are pretty damn good."
     ],
+    idle: [
+      "Well it sure is quiet...",
+      "Now that is one silent battle.",
+      "Silence before the storm...",
+      "They're plotting something..",
+      "We have to win.",
+      "Losing isn't an option!"
+    ],
     enemyTaunt: [
       "Simple as that... (meow)",
       "Meow.",
@@ -84,6 +92,14 @@ const SQUAD_CALLOUTS = {
       "alright man..",
       "FFFFlip. I mustn't use such inappropriate language in such a kind and PG-13 setting."
     ],
+    idle: [
+      "lock in.",
+      "they aint that easy",
+      "they're plotting something ig?",
+      "maaan this is booring",
+      "duude can this get ANY more boring??",
+      "cmoon.."
+    ],
     enemyTaunt: [
       "Oh, is that the Fungal Cricket {piece} Capture strategy?",
       "and i sacrifice my {piece}!",
@@ -93,6 +109,8 @@ const SQUAD_CALLOUTS = {
   }
 };
 
+const PLAYER_PING_LINES = ["Need help!", "Hey!", "Come Over!", "Guys Help"];
+
 let squad5 = {
   active: false,
   allyWallets: [3, 3, 3, 3, 3], // Index 0 = You, 1 = Ptyr 1, 2 = Ptyr 2, 3 = Mitten 1, 4 = Mitten 2
@@ -100,11 +118,12 @@ let squad5 = {
   members: [], // { slot, side: 'ally'|'enemy', persona: 'player'|'ptyr'|'mitten', label, pieceId }
   turnQueue: [],
   turnIdx: 0,
+  turnsTakenInCycle: 0,
   chatTimers: [],
   deployTimers: [],
   alliesDeployedCount: 0,
-  threatenedSquares: [], // [{ r, c }] allies requesting cover
-  allyPings: [], // [{ r, c }] green highlights from ally callouts
+  threatenedSquares: [], // [{ r, c }] allies or player pings requesting cover
+  allyPings: [], // [{ r, c }] green highlights from ally/player callouts
   allyArrows: [] // [{ fromR, fromC, toR, toC }] green arrows from ally callouts
 };
 
@@ -150,7 +169,7 @@ function injectSquad5UI() {
     chatPanel.innerHTML = `
       <div class="panel-title">
         <span>💬 Ally Squad Comms</span>
-        <span style="font-size:0.66rem; color:var(--accent-green);">Scrollable</span>
+        <span style="font-size:0.66rem; color:var(--accent-green);">Right-Click Enemy to Ping</span>
       </div>
       <div id="squad-chat-box" style="flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding:4px 2px; margin-top:4px;"></div>
     `;
@@ -225,7 +244,11 @@ function queueSquadMessage(speaker, text, isImportant = false, toEnemyFeed = fal
     row.style.cssText = isImportant
       ? "background:rgba(63,185,80,0.16); border:1px solid rgba(63,185,80,0.55); color:#7ee787; border-radius:6px; padding:5px 7px; font-size:0.72rem; line-height:1.28; font-weight:700;"
       : "background:var(--bg-card); border:1px solid var(--border); color:var(--text-main); border-radius:6px; padding:5px 7px; font-size:0.71rem; line-height:1.28;";
-    row.textContent = `${isImportant ? "! " : ""}${speaker}: ${text}`;
+    if (speaker) {
+      row.textContent = `${isImportant ? "! " : ""}${speaker}: ${text}`;
+    } else {
+      row.textContent = text;
+    }
     box.appendChild(row);
     box.scrollTop = box.scrollHeight;
   }, delayMs);
@@ -246,22 +269,49 @@ function getMySquad5Piece() {
   return state.pieces.find(p => p.owner === "player" && p.squadSlot === 0);
 }
 
+function triggerPlayerEnemyPing(r, c) {
+  if (!squad5.active || state.phase !== "play") return false;
+  const vis = computeVisibility("player");
+  const target = getPieceAt(r, c);
+  if (!target || target.owner !== "bot" || !vis[r][c]) return false;
+
+  squad5.allyPings = [{ r, c }];
+  squad5.allyArrows = [];
+  if (!squad5.threatenedSquares.some(s => s.r === r && s.c === c)) {
+    squad5.threatenedSquares.push({ r, c });
+  }
+
+  const line = PLAYER_PING_LINES[Math.floor(Math.random() * PLAYER_PING_LINES.length)];
+  queueSquadMessage("", line, true, false, 0);
+  renderBoard();
+  renderArrows();
+  return true;
+}
+
 function renderSquad5BuySquadBar() {
   if (!squad5.active || state.phase !== "buy") return;
   const myPiece = getMySquad5Piece();
+  const allyPieces = state.pieces.filter(p => p.owner === "player").sort((a, b) => a.squadSlot - b.squadSlot);
   const rosterBar = document.getElementById("roster-bar");
   const countEl = document.getElementById("roster-count");
-  if (countEl) countEl.textContent = `You: ${myPiece ? 1 : 0}/1 • Allies: ${squad5.alliesDeployedCount}/4`;
+  if (countEl) countEl.textContent = `${allyPieces.length} / 5 Squad`;
 
   if (rosterBar) {
     rosterBar.innerHTML = "";
-    if (myPiece) {
-      const def = PIECE_DEFS[myPiece.type];
+    allyPieces.forEach(p => {
+      const def = PIECE_DEFS[p.type];
+      const member = squad5.members.find(m => m.pieceId === p.id);
+      const tag = p.squadSlot === 0 ? "You" : (member ? member.label : "Ally");
       const chip = document.createElement("div");
       chip.className = "roster-chip";
-      chip.innerHTML = `<span>${def.symbol} ${def.name} (You)</span> <button type="button" onclick="refundMySquad5Piece()">×</button>`;
+      if (p.squadSlot === 0) {
+        chip.style.borderColor = "var(--accent-gold)";
+        chip.innerHTML = `<span>${def.symbol} ${def.name} (${tag})</span> <button type="button" onclick="refundMySquad5Piece()">×</button>`;
+      } else {
+        chip.innerHTML = `<span>${def.symbol} ${def.name} (${tag})</span>`;
+      }
       rosterBar.appendChild(chip);
-    }
+    });
   }
 
   const readyBtn = document.getElementById("btn-ready");
@@ -369,6 +419,7 @@ function setupSquad5Round() {
   squad5.members = [];
   squad5.turnQueue = [];
   squad5.turnIdx = 0;
+  squad5.turnsTakenInCycle = 0;
   squad5.alliesDeployedCount = 0;
   squad5.threatenedSquares = [];
   squad5.allyPings = [];
@@ -414,7 +465,6 @@ function setupSquad5Round() {
   renderBoard();
   focusCameraOn(BOARD_SIZE - 2, BOARD_SIZE / 2);
 
-  // Simulate CS2 Buy Phase live: AI squadmates buy & deploy one by one BEFORE/WHILE you pick your spot!
   const allySpecs = [
     { slot: 1, persona: "ptyr", label: "Ptyr 1" },
     { slot: 2, persona: "ptyr", label: "Ptyr 2" },
@@ -444,14 +494,12 @@ function setupSquad5Round() {
 function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
   let type = "pawn";
   if (persona === "ptyr") {
-    // Ptyr saves at least 1 pt each round and favors knights, rooks, or occasionally king
     const spendable = Math.max(0, wallet - 1);
     if (spendable >= 3 && Math.random() < 0.65) type = "rook";
     else if (spendable >= 2 && Math.random() < 0.35) type = "king";
     else if (spendable >= 1) type = "knight";
     else type = "pawn";
   } else {
-    // Mitten picks the highest-impact strategic piece available
     if (wallet >= 18) type = "queen";
     else if (wallet >= 7) type = "bishop";
     else if (wallet >= 3) type = "rook";
@@ -505,13 +553,13 @@ function startSquad5Combat() {
     squad5.members.push({ slot: sp.slot, side: "enemy", persona: sp.persona, label: sp.label, pieceId: res.pieceId });
   });
 
-  // Interleave turns: Ally 0 (You) -> Enemy 0 -> Ally 1 -> Enemy 1 ...
   squad5.turnQueue = [];
   for (let i = 0; i < 5; i++) {
     squad5.turnQueue.push(squad5.members.find(m => m.side === "ally" && m.slot === i));
     squad5.turnQueue.push(squad5.members.find(m => m.side === "enemy" && m.slot === i));
   }
   squad5.turnIdx = 0;
+  squad5.turnsTakenInCycle = 0;
 
   const p1Pieces = state.pieces.filter(p => p.owner === "player");
   const p2Pieces = state.pieces.filter(p => p.owner === "bot");
@@ -527,7 +575,7 @@ function startSquad5Combat() {
 
   document.getElementById("buy-panel").style.display = "none";
   document.getElementById("combat-panel").style.display = "flex";
-  document.getElementById("phase-text").textContent = "5v5 LIVE: 1 Move Per Member (45-Cycle Tie)";
+  document.getElementById("phase-text").textContent = "5v5 LIVE: Right-Click Spotted Enemy to Request Cover";
   document.getElementById("turn-indicator").textContent = "YOUR PIECE'S TURN";
   document.getElementById("turn-indicator").style.color = "var(--accent-green)";
 
@@ -535,6 +583,12 @@ function startSquad5Combat() {
   renderSquadQuickBar();
   renderBoard();
   updateCameraToSpectated();
+
+  if (state.validMoves.length === 0) {
+    addLog(`⏭️ Your ${PIECE_DEFS[myPiece.type].name} has nowhere to move — Turn skipped!`, "log-sys");
+    state.selectedPieceId = null;
+    state.botTimeoutId = setTimeout(() => advanceSquad5Turn(), 450);
+  }
 }
 
 function checkSquad5RoundEnd() {
@@ -560,6 +614,15 @@ function advanceSquad5Turn() {
   if (!squad5.active || state.phase !== "play") return;
   if (checkSquad5RoundEnd()) return;
 
+  const aliveCount = state.pieces.length;
+  squad5.turnsTakenInCycle++;
+  if (squad5.turnsTakenInCycle >= Math.max(1, aliveCount)) {
+    squad5.turnsTakenInCycle = 0;
+    state.turnCount++;
+    document.getElementById("move-counter").textContent = state.mods.infinite ? `Cycle ${state.turnCount} / ∞` : `Cycle ${state.turnCount} / 45`;
+    if (checkSquad5RoundEnd()) return;
+  }
+
   for (let step = 1; step <= squad5.turnQueue.length; step++) {
     const nextIdx = (squad5.turnIdx + step) % squad5.turnQueue.length;
     const member = squad5.turnQueue[nextIdx];
@@ -567,13 +630,7 @@ function advanceSquad5Turn() {
     if (!alivePiece) continue;
 
     squad5.turnIdx = nextIdx;
-    if (nextIdx === 0) {
-      state.turnCount++;
-      document.getElementById("move-counter").textContent = state.mods.infinite ? `Cycle ${state.turnCount} / ∞` : `Cycle ${state.turnCount} / 45`;
-      if (checkSquad5RoundEnd()) return;
-    }
 
-    // Clear previous ally pings & arrows whenever a new ally or player begins their turn
     if (member.side === "ally") {
       squad5.allyPings = [];
       squad5.allyArrows = [];
@@ -582,10 +639,26 @@ function advanceSquad5Turn() {
     }
 
     if (member.persona === "player") {
+      const legalMoves = getValidMoves(alivePiece);
+      state.spectatedPieceId = alivePiece.id;
+
+      if (legalMoves.length === 0) {
+        state.turn = "bot";
+        state.selectedPieceId = null;
+        state.validMoves = [];
+        document.getElementById("turn-indicator").textContent = "NO MOVES — SKIPPING...";
+        document.getElementById("turn-indicator").style.color = "var(--accent-t)";
+        addLog(`⏭️ Your ${PIECE_DEFS[alivePiece.type].name} has nowhere to move — Turn skipped!`, "log-sys");
+        renderSquadQuickBar();
+        renderBoard();
+        updateCameraToSpectated();
+        state.botTimeoutId = setTimeout(() => advanceSquad5Turn(), 550);
+        return;
+      }
+
       state.turn = "player";
       state.selectedPieceId = alivePiece.id;
-      state.spectatedPieceId = alivePiece.id;
-      state.validMoves = getValidMoves(alivePiece);
+      state.validMoves = legalMoves;
       document.getElementById("turn-indicator").textContent = "YOUR PIECE'S TURN";
       document.getElementById("turn-indicator").style.color = "var(--accent-green)";
       renderSquadQuickBar();
@@ -595,20 +668,23 @@ function advanceSquad5Turn() {
     }
 
     state.turn = "bot";
-    document.getElementById("turn-indicator").textContent = `${member.label.toUpperCase()}...`;
+    const playerAlive = Boolean(getMySquad5Piece());
+    document.getElementById("turn-indicator").textContent = playerAlive
+      ? `${member.label.toUpperCase()}...`
+      : `⚡ FAST SPECTATE: ${member.label.toUpperCase()}...`;
     document.getElementById("turn-indicator").style.color = member.side === "ally" ? "var(--accent-ct)" : "var(--accent-t)";
 
-    // Ptyr thinks 1.0s - 4.0s; Mitten thinks 0.2s - 3.0s
-    const thinkDelayMs = member.persona === "ptyr"
-      ? 1000 + Math.floor(Math.random() * 3001)
-      : 200 + Math.floor(Math.random() * 2801);
+    const thinkDelayMs = !playerAlive
+      ? (350 + Math.floor(Math.random() * 400))
+      : (member.persona === "ptyr"
+          ? 1000 + Math.floor(Math.random() * 3001)
+          : 200 + Math.floor(Math.random() * 2801));
 
     state.botTimeoutId = setTimeout(() => executeSquad5BotTurn(member, alivePiece), thinkDelayMs);
     return;
   }
 }
 
-// Fast precomputed attack lookup map so 5v5 AI turns run with 0ms CPU lag
 function buildAttackGridForOwner(attackerOwner) {
   const attacked = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
   for (const p of state.pieces) {
@@ -641,7 +717,8 @@ function executeSquad5BotTurn(member, piece) {
   const vis = computeVisibility(myOwner);
   const oppAttackGrid = buildAttackGridForOwner(oppOwner);
 
-  // Check if this ally is currently threatened by an enemy piece
+  let madeCallout = false;
+
   const attacker = oppAttackGrid[piece.r][piece.c];
   if (isAlly && attacker && vis[attacker.r][attacker.c]) {
     squad5.threatenedSquares.push({ r: piece.r, c: piece.c });
@@ -649,6 +726,7 @@ function executeSquad5BotTurn(member, piece) {
     squad5.allyArrows.push({ fromR: attacker.r, fromC: attacker.c, toR: piece.r, toC: piece.c });
     const line = pickCallout(member.persona, "threatened", { threatPiece: PIECE_DEFS[attacker.type].name });
     queueSquadMessage(member.label, line, true, false, 120);
+    madeCallout = true;
   }
 
   const scoredMoves = [];
@@ -671,7 +749,7 @@ function executeSquad5BotTurn(member, piece) {
     if (isAlly) {
       for (const ts of squad5.threatenedSquares) {
         if (Math.hypot(m.r - ts.r, m.c - ts.c) <= 2.2) {
-          score += member.persona === "mitten" ? 34 : 15;
+          score += member.persona === "mitten" ? 38 : 20;
         }
       }
       if (member.persona === "mitten") {
@@ -698,7 +776,6 @@ function executeSquad5BotTurn(member, piece) {
 
   scoredMoves.sort((a, b) => b.score - a.score);
 
-  // Human-like blunders: Ptyr fumbles ~20% of the time; Mitten occasionally blunders (~14%)
   const blunderRate = member.persona === "ptyr" ? 0.20 : 0.14;
   let bestAct = scoredMoves[0];
   if (scoredMoves.length > 1 && Math.random() < blunderRate) {
@@ -709,7 +786,6 @@ function executeSquad5BotTurn(member, piece) {
   const chosen = bestAct.move;
   const fromR = piece.r, fromC = piece.c;
 
-  // Resolve capture & +1 PT personal kill reward
   if (bestAct.target) {
     const victim = bestAct.target;
     state.pieces = state.pieces.filter(p => p.id !== victim.id);
@@ -721,6 +797,7 @@ function executeSquad5BotTurn(member, piece) {
       squad5.allyPings.push({ r: victim.r, c: victim.c });
       const deadLine = pickCallout(victimMember.persona, "dead");
       queueSquadMessage(victimMember.label, deadLine, true, false, 240);
+      madeCallout = true;
     } else if (victimMember && victimMember.side === "enemy") {
       const taunt = pickCallout(victimMember.persona, "enemyTaunt", { piece: PIECE_DEFS[victim.type].name });
       queueSquadMessage(victimMember.label, taunt, false, true, 300);
@@ -735,7 +812,6 @@ function executeSquad5BotTurn(member, piece) {
   piece.c = chosen.c;
   squad5.threatenedSquares = squad5.threatenedSquares.filter(s => !(s.r === fromR && s.c === fromC));
 
-  // Ally visual pings & callouts from their new position
   if (isAlly) {
     for (const nm of getValidMoves(piece)) {
       const spotted = getPieceAt(nm.r, nm.c);
@@ -756,20 +832,51 @@ function executeSquad5BotTurn(member, piece) {
           });
           queueSquadMessage(member.label, line, true, false, 180);
         }
+        madeCallout = true;
         break;
       }
     }
+
+    if (!madeCallout && !bestAct.target && Math.random() < 0.22) {
+      const idleLine = pickCallout(member.persona, "idle");
+      if (idleLine) queueSquadMessage(member.label, idleLine, false, false, 200);
+    }
+  }
+
+  if (!state.pieces.some(p => p.id === state.spectatedPieceId)) {
+    const nextAlly = state.pieces.find(p => p.owner === "player");
+    if (nextAlly) state.spectatedPieceId = nextAlly.id;
   }
 
   updateVisionBanner();
   renderSquadQuickBar();
   renderBoard();
   renderArrows();
+  if (!getMySquad5Piece()) updateCameraToSpectated();
 
   advanceSquad5Turn();
 }
 
-// Hook into existing game functions cleanly
+// Right-click on a spotted enemy in 5v5 Squad Sim to drop a singular green ping & callout (no arrows, no name tag)
+document.addEventListener("DOMContentLoaded", () => {
+  injectSquad5UI();
+  const grid = document.getElementById("board-grid");
+  if (grid) {
+    grid.addEventListener("contextmenu", e => {
+      if (!squad5.active || state.phase !== "play") return;
+      const cell = e.target.closest(".cell");
+      if (!cell) return;
+      const r = +cell.dataset.r, c = +cell.dataset.c;
+      if (triggerPlayerEnemyPing(r, c)) {
+        e.preventDefault();
+        e.stopPropagation();
+        state.rightDragStart = null;
+        state.rightDragCurrent = null;
+      }
+    }, true);
+  }
+});
+
 const _s5RenderBoard = renderBoard;
 renderBoard = function() {
   _s5RenderBoard();
@@ -889,7 +996,6 @@ endRound = function(result) {
   clearSquad5ChatTimers();
   state.phase = "over";
 
-  // Split round payout across all 5 squad members (Win +10 -> +2 each, Tie +5 -> +1 each, Loss +0)
   const allyShare = result === "win" ? 2 : result === "tie" ? 1 : 0;
   const enemyShare = result === "loss" ? 2 : result === "tie" ? 1 : 0;
   squad5.allyWallets = squad5.allyWallets.map(w => w + allyShare);
@@ -939,5 +1045,3 @@ returnToMenu = function() {
   }
   _s5ReturnToMenu();
 };
-
-window.addEventListener("DOMContentLoaded", injectSquad5UI);
