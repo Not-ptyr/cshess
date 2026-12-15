@@ -1,11 +1,20 @@
 hellooo!!!
 go to: not-ptyr.github.io/cshess/ to play. please.
 
-also tis is Version 1.3.2 "Squads: Regeared & Repatched"
+also tis is Version 1.3.3 "Squads: Purified Impurities"
 Change Log:
 !! - Major
 ! - Important
 ^ - Note
+
+!! IDLE Lines have been added!
+ ^ squad chat was kindaaa empty so sory for extra weight lmfao
+
+! now you skip turns if you cant move
+
+^ a bunch of other stuff i think i cant remember lmfao
+
+Previous Patch:
 
 !! They now simulate an ACTUAL buy phase, purchasing stuff one by one.
 
@@ -13,9 +22,3 @@ Change Log:
  ^ this was actually terrible tho icl
 
 ! An IMPORTANT reoptimization to the AI system so it's less heavy! Yay!
-
-Previous Patch:
-
-! The same as the 2 (PC-Only) day-1 multiplayer render glitches: squad pieces and squad list didnt load by themselves unless you manually pressed rightclick/lmb.
-
-! Squad highlights now AUTOMATICALLY clear after 1 turn.
