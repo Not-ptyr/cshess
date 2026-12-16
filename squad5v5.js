@@ -122,10 +122,47 @@ let squad5 = {
   chatTimers: [],
   deployTimers: [],
   alliesDeployedCount: 0,
-  threatenedSquares: [], // [{ r, c }] allies or player pings requesting cover
-  allyPings: [], // [{ r, c }] green highlights from ally/player callouts
-  allyArrows: [] // [{ fromR, fromC, toR, toC }] green arrows from ally callouts
+  threatenedSquares: [], // [{ r, c, turnsLeft }] allies or player pings requesting cover
+  allyPings: [], // [{ r, c, turnsLeft, source }] green highlights (3 turns for teammates, 1 turn for player)
+  allyArrows: [] // [{ fromR, fromC, toR, toC, turnsLeft }] green arrows from ally callouts (3 turns)
 };
+
+function addSquad5Ping(r, c, turnsLeft = 3, source = "ally") {
+  squad5.allyPings = squad5.allyPings.filter(p => !(p.r === r && p.c === c));
+  squad5.allyPings.push({ r, c, turnsLeft, source });
+}
+
+function addSquad5Arrow(fromR, fromC, toR, toC, turnsLeft = 3) {
+  squad5.allyArrows = squad5.allyArrows.filter(a => !(a.fromR === fromR && a.fromC === fromC && a.toR === toR && a.toC === toC));
+  squad5.allyArrows.push({ fromR, fromC, toR, toC, turnsLeft });
+}
+
+function tickSquad5Highlights(sourceFilter = null) {
+  let changed = false;
+  if (squad5.allyPings.length > 0) {
+    squad5.allyPings = squad5.allyPings
+      .map(p => (!sourceFilter || p.source === sourceFilter) ? { ...p, turnsLeft: p.turnsLeft - 1 } : p)
+      .filter(p => p.turnsLeft > 0);
+    changed = true;
+  }
+  if (!sourceFilter || sourceFilter === "ally") {
+    if (squad5.allyArrows.length > 0) {
+      squad5.allyArrows = squad5.allyArrows
+        .map(a => ({ ...a, turnsLeft: a.turnsLeft - 1 }))
+        .filter(a => a.turnsLeft > 0);
+      changed = true;
+    }
+  }
+  if (squad5.threatenedSquares.length > 0) {
+    squad5.threatenedSquares = squad5.threatenedSquares
+      .map(t => (!sourceFilter || t.source === sourceFilter) ? { ...t, turnsLeft: (t.turnsLeft ?? 3) - 1 } : t)
+      .filter(t => t.turnsLeft > 0);
+  }
+  if (changed) {
+    renderBoard();
+    renderArrows();
+  }
+}
 
 function injectSquad5UI() {
   const modeGrid = document.querySelector("#menu-screen .mode-grid");
@@ -275,17 +312,81 @@ function triggerPlayerEnemyPing(r, c) {
   const target = getPieceAt(r, c);
   if (!target || target.owner !== "bot" || !vis[r][c]) return false;
 
-  squad5.allyPings = [{ r, c }];
-  squad5.allyArrows = [];
-  if (!squad5.threatenedSquares.some(s => s.r === r && s.c === c)) {
-    squad5.threatenedSquares.push({ r, c });
+  // Toggle off if player already highlighted this exact enemy square
+  const existingIdx = squad5.allyPings.findIndex(p => p.r === r && p.c === c && p.source === "player");
+  if (existingIdx !== -1) {
+    squad5.allyPings.splice(existingIdx, 1);
+    squad5.threatenedSquares = squad5.threatenedSquares.filter(s => !(s.r === r && s.c === c && s.source === "player"));
+    renderBoard();
+    renderArrows();
+    return true;
   }
+
+  // Player highlight stays for 1 full turn; no arrows and no name tag
+  squad5.allyPings = squad5.allyPings.filter(p => p.source !== "player");
+  squad5.threatenedSquares = squad5.threatenedSquares.filter(s => s.source !== "player");
+  addSquad5Ping(r, c, 1, "player");
+  squad5.threatenedSquares.push({ r, c, turnsLeft: 1, source: "player" });
 
   const line = PLAYER_PING_LINES[Math.floor(Math.random() * PLAYER_PING_LINES.length)];
   queueSquadMessage("", line, true, false, 0);
   renderBoard();
   renderArrows();
   return true;
+}
+
+function renderSquad5BuyShop() {
+  if (!squad5.active || state.phase !== "buy") return;
+  const shopGrid = document.getElementById("shop-grid");
+  if (!shopGrid) return;
+
+  const existing = getMySquad5Piece();
+  const totalBudget = state.playerPoints + (existing ? PIECE_DEFS[existing.type].cost : 0);
+
+  shopGrid.innerHTML = "";
+  Object.entries(PIECE_DEFS).forEach(([type, def]) => {
+    const canAfford = totalBudget >= def.cost;
+    const item = document.createElement("div");
+    item.className = `shop-item ${state.selectedShopType === type && canAfford ? "active-buy" : ""} ${!canAfford ? "disabled" : ""}`;
+    item.onclick = () => {
+      if (!canAfford) return;
+      state.selectedShopType = type;
+      const cur = getMySquad5Piece();
+      if (cur && cur.type !== type) {
+        const oldR = cur.r, oldC = cur.c;
+        state.playerPoints += PIECE_DEFS[cur.type].cost;
+        state.pieces = state.pieces.filter(p => p.id !== cur.id);
+        state.playerPoints -= def.cost;
+        const swapped = {
+          id: "p_" + Math.random().toString(36).slice(2, 8),
+          owner: "player",
+          type,
+          r: oldR,
+          c: oldC,
+          reachedEnd: false,
+          squadSlot: 0
+        };
+        state.pieces.push(swapped);
+        state.spectatedPieceId = swapped.id;
+      }
+      renderSquad5BuyShop();
+      renderSquad5BuySquadBar();
+      renderBoard();
+    };
+    item.innerHTML = `
+      <div class="shop-info">
+        <div class="shop-icon">${def.symbol}</div>
+        <div>
+          <div class="shop-name">${def.name}</div>
+          <div class="shop-desc">${def.desc}</div>
+        </div>
+      </div>
+      <div class="shop-cost">${def.cost === 0 ? "FREE (0)" : def.cost + " PTS"}</div>
+    `;
+    shopGrid.appendChild(item);
+  });
+
+  if (typeof updateBuyTierSign === "function") updateBuyTierSign();
 }
 
 function renderSquad5BuySquadBar() {
@@ -336,7 +437,7 @@ function refundMySquad5Piece() {
   if (idx !== -1) {
     state.playerPoints += PIECE_DEFS[state.pieces[idx].type].cost;
     state.pieces.splice(idx, 1);
-    renderShop();
+    renderSquad5BuyShop();
     renderSquad5BuySquadBar();
     renderBoard();
   }
@@ -348,15 +449,20 @@ function deploySquad5PieceDirect(r, c) {
     addLog("Deploy your piece in the blue bottom rows!", "log-sys");
     return;
   }
-  if (state.walls[r][c] || getPieceAt(r, c)) return;
+  if (state.walls[r][c]) return;
 
-  if (getMySquad5Piece()) {
-    addLog("You control 1 piece in 5v5 Squad Sim! Click × in Squad to swap.", "log-sys");
-    return;
-  }
+  const existing = getMySquad5Piece();
+  const occ = getPieceAt(r, c);
+  if (occ && (!existing || occ.id !== existing.id)) return;
 
   const def = PIECE_DEFS[state.selectedShopType];
-  if (!def || state.playerPoints < def.cost) return;
+  const totalBudget = state.playerPoints + (existing ? PIECE_DEFS[existing.type].cost : 0);
+  if (!def || totalBudget < def.cost) return;
+
+  if (existing) {
+    state.playerPoints += PIECE_DEFS[existing.type].cost;
+    state.pieces = state.pieces.filter(p => p.id !== existing.id);
+  }
 
   state.playerPoints -= def.cost;
   const np = {
@@ -371,7 +477,7 @@ function deploySquad5PieceDirect(r, c) {
   state.pieces.push(np);
   state.spectatedPieceId = np.id;
 
-  renderShop();
+  renderSquad5BuyShop();
   renderSquad5BuySquadBar();
   renderBoard();
 }
@@ -460,7 +566,7 @@ function setupSquad5Round() {
   queueSquadMessage("Ptyr 1", `got ${squad5.allyWallets[1]} pts saved up, buying smart.`, false, false, 150);
   queueSquadMessage("Mitten 1", `Wallet: ${squad5.allyWallets[3]} pts. Ready to coordinate.`, false, false, 450);
 
-  renderShop();
+  renderSquad5BuyShop();
   renderSquad5BuySquadBar();
   renderBoard();
   focusCameraOn(BOARD_SIZE - 2, BOARD_SIZE / 2);
@@ -631,14 +737,10 @@ function advanceSquad5Turn() {
 
     squad5.turnIdx = nextIdx;
 
-    if (member.side === "ally") {
-      squad5.allyPings = [];
-      squad5.allyArrows = [];
-      renderBoard();
-      renderArrows();
-    }
-
     if (member.persona === "player") {
+      // Player highlight lasts 1 turn (expires when player's next turn starts)
+      tickSquad5Highlights("player");
+
       const legalMoves = getValidMoves(alivePiece);
       state.spectatedPieceId = alivePiece.id;
 
@@ -665,6 +767,11 @@ function advanceSquad5Turn() {
       renderBoard();
       updateCameraToSpectated();
       return;
+    }
+
+    if (member.side === "ally") {
+      // Teammate highlights/arrows last 3 ally turns before fading
+      tickSquad5Highlights("ally");
     }
 
     state.turn = "bot";
@@ -721,9 +828,9 @@ function executeSquad5BotTurn(member, piece) {
 
   const attacker = oppAttackGrid[piece.r][piece.c];
   if (isAlly && attacker && vis[attacker.r][attacker.c]) {
-    squad5.threatenedSquares.push({ r: piece.r, c: piece.c });
-    squad5.allyPings.push({ r: piece.r, c: piece.c });
-    squad5.allyArrows.push({ fromR: attacker.r, fromC: attacker.c, toR: piece.r, toC: piece.c });
+    squad5.threatenedSquares.push({ r: piece.r, c: piece.c, turnsLeft: 3, source: "ally" });
+    addSquad5Ping(piece.r, piece.c, 3, "ally");
+    addSquad5Arrow(attacker.r, attacker.c, piece.r, piece.c, 3);
     const line = pickCallout(member.persona, "threatened", { threatPiece: PIECE_DEFS[attacker.type].name });
     queueSquadMessage(member.label, line, true, false, 120);
     madeCallout = true;
@@ -794,7 +901,7 @@ function executeSquad5BotTurn(member, piece) {
 
     const victimMember = squad5.members.find(m => m.pieceId === victim.id);
     if (victimMember && victimMember.side === "ally" && victimMember.persona !== "player") {
-      squad5.allyPings.push({ r: victim.r, c: victim.c });
+      addSquad5Ping(victim.r, victim.c, 3, "ally");
       const deadLine = pickCallout(victimMember.persona, "dead");
       queueSquadMessage(victimMember.label, deadLine, true, false, 240);
       madeCallout = true;
@@ -817,16 +924,16 @@ function executeSquad5BotTurn(member, piece) {
       const spotted = getPieceAt(nm.r, nm.c);
       if (spotted && spotted.owner === "bot" && vis[spotted.r][spotted.c]) {
         const guard = oppAttackGrid[spotted.r][spotted.c];
-        squad5.allyPings.push({ r: spotted.r, c: spotted.c });
+        addSquad5Ping(spotted.r, spotted.c, 3, "ally");
         if (guard) {
-          squad5.allyArrows.push({ fromR: guard.r, fromC: guard.c, toR: spotted.r, toC: spotted.c });
+          addSquad5Arrow(guard.r, guard.c, spotted.r, spotted.c, 3);
           const line = pickCallout(member.persona, "protected", {
             targettedPiece: PIECE_DEFS[spotted.type].name,
             protectingPiece: PIECE_DEFS[guard.type].name
           });
           queueSquadMessage(member.label, line, true, false, 180);
         } else {
-          squad5.allyArrows.push({ fromR: chosen.r, fromC: chosen.c, toR: spotted.r, toC: spotted.c });
+          addSquad5Arrow(chosen.r, chosen.c, spotted.r, spotted.c, 3);
           const line = pickCallout(member.persona, "free", {
             targettedPiece: PIECE_DEFS[spotted.type].name
           });
@@ -857,7 +964,6 @@ function executeSquad5BotTurn(member, piece) {
   advanceSquad5Turn();
 }
 
-// Right-click on a spotted enemy in 5v5 Squad Sim to drop a singular green ping & callout (no arrows, no name tag)
 document.addEventListener("DOMContentLoaded", () => {
   injectSquad5UI();
   const grid = document.getElementById("board-grid");
@@ -931,8 +1037,10 @@ handleCellClick = function(r, c) {
 
   const move = state.validMoves.find(m => m.r === r && m.c === c);
   if (move) {
-    squad5.allyPings = [];
-    squad5.allyArrows = [];
+    // Player's own 1-turn highlight clears as soon as player completes their move
+    squad5.allyPings = squad5.allyPings.filter(p => p.source !== "player");
+    squad5.threatenedSquares = squad5.threatenedSquares.filter(s => s.source !== "player");
+
     const target = getPieceAt(move.r, move.c);
     if (target) {
       state.pieces = state.pieces.filter(p => p.id !== target.id);
@@ -960,8 +1068,12 @@ handleCellClick = function(r, c) {
 
 const _s5RenderShop = renderShop;
 renderShop = function() {
+  if (squad5.active) {
+    renderSquad5BuyShop();
+    renderSquad5BuySquadBar();
+    return;
+  }
   _s5RenderShop();
-  if (squad5.active) renderSquad5BuySquadBar();
 };
 
 const _s5RefundPiece = refundPiece;
