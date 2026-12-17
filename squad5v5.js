@@ -44,7 +44,9 @@ const SQUAD_CALLOUTS = {
     enemyTaunt: [
       "Simple as that... (meow)",
       "Meow.",
-      "Calculated."
+      "Calculated.",
+      "Mrow.",
+      "I'm basically Bobby Fischer.. Mmm.. Fish."
     ]
   },
   ptyr: {
@@ -65,7 +67,7 @@ const SQUAD_CALLOUTS = {
       "either I sacrifice myself, or YOU help me now.",
       "back me up.",
       "just- come over here, okay?",
-      "hey, can you take down THAT specific piece for me?",
+      "hey, can you take down THAT specific {protectingPiece} for me?",
       "arch defense isnt gonna help this one.. YOU will.",
       "o damn.."
     ],
