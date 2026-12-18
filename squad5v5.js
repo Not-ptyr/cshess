@@ -1,4 +1,4 @@
-// 5v5 Tactical Squad Simulation: You + Ptyr 1, Ptyr 2, Mitten 1, Mitten 2 vs. 5 Enemy Bots
+// 5v5 Tactical Squad Simulation + Ptyr's Little Brother Birthday Boss
 const SQUAD_CALLOUTS = {
   mitten: {
     free: [
@@ -44,9 +44,7 @@ const SQUAD_CALLOUTS = {
     enemyTaunt: [
       "Simple as that... (meow)",
       "Meow.",
-      "Calculated.",
-      "Mrow.",
-      "I'm basically Bobby Fischer.. Mmm.. Fish."
+      "Calculated."
     ]
   },
   ptyr: {
@@ -67,7 +65,7 @@ const SQUAD_CALLOUTS = {
       "either I sacrifice myself, or YOU help me now.",
       "back me up.",
       "just- come over here, okay?",
-      "hey, can you take down THAT specific {protectingPiece} for me?",
+      "hey, can you take down THAT specific piece for me?",
       "arch defense isnt gonna help this one.. YOU will.",
       "o damn.."
     ],
@@ -108,25 +106,228 @@ const SQUAD_CALLOUTS = {
       "careful...",
       "silence before the storm.."
     ]
+  },
+  lilbro: {
+    free: [
+      "TARGET LOCKED! {targettedPiece} IS MINE!",
+      "FULL SEND ON THAT {targettedPiece}!",
+      "NO BRAKES! COMING FOR THAT {targettedPiece}!"
+    ],
+    protected: [
+      "IDGAF IF {protectingPiece} IS GUARDING THAT {targettedPiece}, IM GOING IN!",
+      "TRADING EVERYTHING FOR THAT {targettedPiece}!",
+      "WATCH THIS BLUNT FORCE PUSH!"
+    ],
+    threatened: [
+      "THEY'RE TRYING TO STOP ME! TOO BAD!",
+      "NO RETREAT! PUSHING FORWARD ANYWAY!",
+      "COME AT ME THEN!"
+    ],
+    dead: [
+      "WORTH IT! WENT DOWN SWINGING!",
+      "HAPPY BIRTHDAY TO ME I GUESS LOL",
+      "I DIED ON THE FRONT LINE LIKE A LEGEND!"
+    ],
+    idle: [
+      "W KEY HELD DOWN.",
+      "WHERE ARE THEY HIDING?! LET ME FIGHT!",
+      "DEFENSE IS FOR COWARDS, RUSH MID!"
+    ],
+    enemyTaunt: [
+      "GET STEAMROLLED!!",
+      "BLUNT FORCE!! YOUR {piece} IS GONE!",
+      "NO MERCY! W KEY ONLY!"
+    ]
   }
 };
 
 const PLAYER_PING_LINES = ["Need help!", "Hey!", "Come Over!", "Guys Help"];
 
+// Register Ptyr's Little Brother in the Custom Bots Roster (Solo 1v1 Boss)
+if (typeof CUSTOM_BOTS !== "undefined" && !CUSTOM_BOTS.lilbro) {
+  CUSTOM_BOTS.lilbro = {
+    id: "lilbro",
+    name: "Ptyr's Little Brother",
+    elo: 450,
+    rounds: 7,
+    quote: "No defense. W key only. im a birthday boy too :D",
+    baseEloReward: 95,
+    capElo: 1500,
+    dialogues: {
+      start: [
+        "W KEY HELD DOWN! NO RETREAT!",
+        "Defense is boring, I'm rushing straight at you!",
+        "Hope you're ready for pure blunt force!"
+      ],
+      kill: [
+        "GET STEAMROLLED! Bye bye {target}!",
+        "BLUNT FORCE!! My {piece} just flattened your {target}!",
+        "Doesn't matter if it's guarded—I'M TAKING IT!"
+      ],
+      death: [
+        "Worth it! I went down swinging!",
+        "Okay you got my {piece}, my next wave is already sprinting at you!",
+        "No defense, all gas!"
+      ],
+      roundWin: [
+        "PURE OFFENSE WINS EVERY TIME!",
+        "TOO FAST! Couldn't handle the rush!"
+      ],
+      roundLoss: [
+        "Alright, buying MORE attackers next round!",
+        "Not slowing down—rushing even harder now!"
+      ],
+      idle: [
+        "WHERE ARE YOU HIDING?! COME FIGHT!",
+        "Sprinting straight down the board...",
+        "No defending, only attacking!"
+      ]
+    }
+  };
+  if (typeof renderCustomBotsRoster === "function") {
+    renderCustomBotsRoster();
+  }
+}
+
+// Solo 1v1 Pure-Offense Buy & Blunt-Force AI for Ptyr's Little Brother
+function lilBroSoloBuyAndDeploy() {
+  let budget = state.botPoints;
+  let placed = 0;
+
+  // Front-row vanguard slots first (row 1, then row 0), centered for fastest contact
+  const frontSlots = [];
+  for (const r of [1, 0]) {
+    for (const c of [5, 6, 4, 7, 3, 8, 2, 9, 1, 10, 0, 11]) {
+      if (!state.walls[r][c] && !getPieceAt(r, c)) frontSlots.push([r, c]);
+    }
+  }
+
+  // Pure offense shopping list: heavy attackers & fast wall-jumpers, never passive eco saving
+  const bought = [];
+  while (bought.length < REQUIRED_PIECES) {
+    if (budget >= 18) { bought.push("queen"); budget -= 18; }
+    else if (budget >= 7) { bought.push("bishop"); budget -= 7; }
+    else if (budget >= 3) { bought.push("rook"); budget -= 3; }
+    else if (budget >= 2) { bought.push("king"); budget -= 2; }
+    else if (budget >= 1) { bought.push("knight"); budget -= 1; }
+    else { bought.push("pawn"); }
+  }
+
+  state.botPoints = budget;
+  bought.forEach((type, i) => {
+    if (i < frontSlots.length) {
+      const [r, c] = frontSlots[i];
+      state.pieces.push({
+        id: "b_" + Math.random().toString(36).slice(2, 8),
+        owner: "bot",
+        type,
+        r,
+        c,
+        reachedEnd: false
+      });
+      placed++;
+    }
+  });
+}
+
+function lilBroSoloChooseMove() {
+  const botPieces = state.pieces.filter(p => p.owner === "bot");
+  if (botPieces.length === 0) return null;
+  const botVis = computeVisibility("bot");
+
+  const captureMoves = [];
+  const advanceMoves = [];
+
+  for (const p of botPieces) {
+    for (const m of getValidMoves(p)) {
+      const target = getPieceAt(m.r, m.c);
+      const canSee = target ? botVis[target.r][target.c] : false;
+
+      // BLUNT FORCE RULE: Take ANY visible capture immediately, regardless of piece value difference!
+      if (target && canSee) {
+        const aggressionScore = 1000 + (PIECE_DEFS[target.type].cost + 1) * 10 + m.r * 5 + Math.random() * 15;
+        captureMoves.push({ piece: p, move: m, score: aggressionScore });
+        continue;
+      }
+
+      // Otherwise sprint head-on toward enemy lines / closest spotted enemy
+      let rushScore = (m.r - p.r) * 28 + m.r * 6 + Math.random() * 6;
+      for (const ep of state.pieces) {
+        if (ep.owner === "player" && botVis[ep.r][ep.c]) {
+          const dist = Math.hypot(m.r - ep.r, m.c - ep.c);
+          rushScore += Math.max(0, 14 - dist) * 9;
+        }
+      }
+      // Bonus if this move threatens an enemy piece on the very next turn
+      const origR = p.r, origC = p.c;
+      p.r = m.r; p.c = m.c;
+      for (const nm of getValidMoves(p)) {
+        const nextT = getPieceAt(nm.r, nm.c);
+        if (nextT && nextT.owner === "player" && botVis[nextT.r][nextT.c]) {
+          rushScore += 45;
+        }
+      }
+      p.r = origR; p.c = origC;
+
+      advanceMoves.push({ piece: p, move: m, score: rushScore });
+    }
+  }
+
+  if (captureMoves.length > 0) {
+    captureMoves.sort((a, b) => b.score - a.score);
+    return captureMoves[0];
+  }
+  if (advanceMoves.length > 0) {
+    advanceMoves.sort((a, b) => b.score - a.score);
+    return advanceMoves[0];
+  }
+  return null;
+}
+
+if (typeof botBuyPhase === "function") {
+  const _s5OrigBotBuyPhase = botBuyPhase;
+  botBuyPhase = function() {
+    if (!squad5.active && state.botProfile === "lilbro") {
+      lilBroSoloBuyAndDeploy();
+      if (typeof botSay === "function") botSay("start");
+      return;
+    }
+    _s5OrigBotBuyPhase();
+  };
+}
+
+if (typeof botTakeTurn === "function") {
+  const _s5OrigBotTakeTurn = botTakeTurn;
+  botTakeTurn = function(isRapid = false) {
+    if (!squad5.active && state.botProfile === "lilbro") {
+      if (state.phase !== "play") return;
+      if (!isRapid && (state.turn !== "bot" || state.isLocal)) return;
+      const act = lilBroSoloChooseMove();
+      if (!act) {
+        if (!isRapid) endRound("tie");
+        return;
+      }
+      executeMove(act.piece, act.move, isRapid);
+      return;
+    }
+    _s5OrigBotTakeTurn(isRapid);
+  };
+}
+
 let squad5 = {
   active: false,
-  allyWallets: [3, 3, 3, 3, 3], // Index 0 = You, 1 = Ptyr 1, 2 = Ptyr 2, 3 = Mitten 1, 4 = Mitten 2
+  allyWallets: [3, 3, 3, 3, 3], // Index 0 = You, 1 = Ptyr 1, 2 = Lil Bro, 3 = Mitten 1, 4 = Mitten 2
   enemyWallets: [3, 3, 3, 3, 3],
-  members: [], // { slot, side: 'ally'|'enemy', persona: 'player'|'ptyr'|'mitten', label, pieceId }
+  members: [], // { slot, side: 'ally'|'enemy', persona: 'player'|'ptyr'|'mitten'|'lilbro', label, pieceId }
   turnQueue: [],
   turnIdx: 0,
   turnsTakenInCycle: 0,
   chatTimers: [],
   deployTimers: [],
   alliesDeployedCount: 0,
-  threatenedSquares: [], // [{ r, c, turnsLeft }] allies or player pings requesting cover
-  allyPings: [], // [{ r, c, turnsLeft, source }] green highlights (3 turns for teammates, 1 turn for player)
-  allyArrows: [] // [{ fromR, fromC, toR, toC, turnsLeft }] green arrows from ally callouts (3 turns)
+  threatenedSquares: [], // [{ r, c, turnsLeft, source }]
+  allyPings: [], // [{ r, c, turnsLeft, source }]
+  allyArrows: [] // [{ fromR, fromC, toR, toC, turnsLeft }]
 };
 
 function addSquad5Ping(r, c, turnsLeft = 3, source = "ally") {
@@ -180,7 +381,7 @@ function injectSquad5UI() {
         <ul class="mode-details">
           <li>• <strong>Control:</strong> 1 Piece (You + 4 AI Allies)</li>
           <li>• <strong>Economy:</strong> 3 PTS each • +1 PT/Kill • Split</li>
-          <li>• <strong>Comms:</strong> Live Ally Pings &amp; Scrollable Chat</li>
+          <li>• <strong>Squad:</strong> Ptyr, Lil Bro &amp; Mitten</li>
         </ul>
       </div>
       <div class="btn btn-green">Play 5v5 Squad</div>
@@ -314,7 +515,6 @@ function triggerPlayerEnemyPing(r, c) {
   const target = getPieceAt(r, c);
   if (!target || target.owner !== "bot" || !vis[r][c]) return false;
 
-  // Toggle off if player already highlighted this exact enemy square
   const existingIdx = squad5.allyPings.findIndex(p => p.r === r && p.c === c && p.source === "player");
   if (existingIdx !== -1) {
     squad5.allyPings.splice(existingIdx, 1);
@@ -324,7 +524,6 @@ function triggerPlayerEnemyPing(r, c) {
     return true;
   }
 
-  // Player highlight stays for 1 full turn; no arrows and no name tag
   squad5.allyPings = squad5.allyPings.filter(p => p.source !== "player");
   squad5.threatenedSquares = squad5.threatenedSquares.filter(s => s.source !== "player");
   addSquad5Ping(r, c, 1, "player");
@@ -566,7 +765,8 @@ function setupSquad5Round() {
   document.getElementById("move-counter").textContent = state.mods.infinite ? "Cycle 1 / ∞" : "Cycle 1 / 45";
 
   queueSquadMessage("Ptyr 1", `got ${squad5.allyWallets[1]} pts saved up, buying smart.`, false, false, 150);
-  queueSquadMessage("Mitten 1", `Wallet: ${squad5.allyWallets[3]} pts. Ready to coordinate.`, false, false, 450);
+  queueSquadMessage("Ptyr's Lil Bro", `W KEY HELD DOWN! Spending all ${squad5.allyWallets[2]} pts on pure offense!`, false, false, 320);
+  queueSquadMessage("Mitten 1", `Wallet: ${squad5.allyWallets[3]} pts. Ready to coordinate.`, false, false, 520);
 
   renderSquad5BuyShop();
   renderSquad5BuySquadBar();
@@ -575,7 +775,7 @@ function setupSquad5Round() {
 
   const allySpecs = [
     { slot: 1, persona: "ptyr", label: "Ptyr 1" },
-    { slot: 2, persona: "ptyr", label: "Ptyr 2" },
+    { slot: 2, persona: "lilbro", label: "Ptyr's Lil Bro" },
     { slot: 3, persona: "mitten", label: "Mitten 1" },
     { slot: 4, persona: "mitten", label: "Mitten 2" }
   ];
@@ -601,7 +801,15 @@ function setupSquad5Round() {
 
 function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
   let type = "pawn";
-  if (persona === "ptyr") {
+  if (persona === "lilbro") {
+    // Pure offense: spends maximum available budget on the strongest attacker immediately
+    if (wallet >= 18) type = "queen";
+    else if (wallet >= 7) type = "bishop";
+    else if (wallet >= 3) type = "rook";
+    else if (wallet >= 2) type = "king";
+    else if (wallet >= 1) type = "knight";
+    else type = "pawn";
+  } else if (persona === "ptyr") {
     const spendable = Math.max(0, wallet - 1);
     if (spendable >= 3 && Math.random() < 0.65) type = "rook";
     else if (spendable >= 2 && Math.random() < 0.35) type = "king";
@@ -617,14 +825,21 @@ function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
   }
 
   const newWallet = wallet - PIECE_DEFS[type].cost;
-  const rows = side === "ally" ? [BOARD_SIZE - 2, BOARD_SIZE - 1] : [1, 0];
+  // Lil Bro always deploys on the frontmost vanguard row (row 10 for ally, row 1 for enemy)
+  const rows = persona === "lilbro"
+    ? (side === "ally" ? [BOARD_SIZE - 2, BOARD_SIZE - 1] : [1, 0])
+    : (side === "ally" ? [BOARD_SIZE - 2, BOARD_SIZE - 1] : [1, 0]);
   const slots = [];
   for (const r of rows) {
     for (let c = 0; c < BOARD_SIZE; c++) {
       if (!state.walls[r][c] && !getPieceAt(r, c)) slots.push([r, c]);
     }
   }
-  slots.sort(() => Math.random() - 0.5);
+  if (persona === "lilbro") {
+    slots.sort((a, b) => (side === "ally" ? a[0] - b[0] : b[0] - a[0]) || (Math.abs(5.5 - a[1]) - Math.abs(5.5 - b[1])));
+  } else {
+    slots.sort(() => Math.random() - 0.5);
+  }
   const pos = slots[0] || [rows[0], slotIdx];
 
   const pieceId = `${side}_${slotIdx}_` + Math.random().toString(36).slice(2, 7);
@@ -650,10 +865,10 @@ function startSquad5Combat() {
 
   const enemySpecs = [
     { slot: 0, persona: "ptyr", label: "Ptyr 1 (Enemy)" },
-    { slot: 1, persona: "ptyr", label: "Ptyr 2 (Enemy)" },
+    { slot: 1, persona: "lilbro", label: "Ptyr's Lil Bro (Enemy)" },
     { slot: 2, persona: "mitten", label: "Mitten 1 (Enemy)" },
     { slot: 3, persona: "mitten", label: "Mitten 2 (Enemy)" },
-    { slot: 4, persona: "ptyr", label: "Ptyr 3 (Enemy)" }
+    { slot: 4, persona: "ptyr", label: "Ptyr 2 (Enemy)" }
   ];
   enemySpecs.forEach(sp => {
     const res = squad5BotBuySinglePiece(squad5.enemyWallets[sp.slot], sp.persona, "enemy", sp.slot);
@@ -740,7 +955,6 @@ function advanceSquad5Turn() {
     squad5.turnIdx = nextIdx;
 
     if (member.persona === "player") {
-      // Player highlight lasts 1 turn (expires when player's next turn starts)
       tickSquad5Highlights("player");
 
       const legalMoves = getValidMoves(alivePiece);
@@ -772,7 +986,6 @@ function advanceSquad5Turn() {
     }
 
     if (member.side === "ally") {
-      // Teammate highlights/arrows last 3 ally turns before fading
       tickSquad5Highlights("ally");
     }
 
@@ -785,9 +998,11 @@ function advanceSquad5Turn() {
 
     const thinkDelayMs = !playerAlive
       ? (350 + Math.floor(Math.random() * 400))
-      : (member.persona === "ptyr"
-          ? 1000 + Math.floor(Math.random() * 3001)
-          : 200 + Math.floor(Math.random() * 2801));
+      : (member.persona === "lilbro"
+          ? 300 + Math.floor(Math.random() * 700)
+          : member.persona === "ptyr"
+            ? 1000 + Math.floor(Math.random() * 3001)
+            : 200 + Math.floor(Math.random() * 2801));
 
     state.botTimeoutId = setTimeout(() => executeSquad5BotTurn(member, alivePiece), thinkDelayMs);
     return;
@@ -845,6 +1060,23 @@ function executeSquad5BotTurn(member, piece) {
     const defender = target && canSee ? oppAttackGrid[m.r][m.c] : null;
     let score = Math.random() * (member.persona === "mitten" ? 1.5 : 4.0);
 
+    // PTYR'S LIL BRO: Pure blunt-force offense—takes ANY visible target immediately regardless of trade value, zero defense!
+    if (member.persona === "lilbro") {
+      if (target && canSee) {
+        score += 1000 + (PIECE_DEFS[target.type].cost + 1) * 10;
+      }
+      const forwardProgress = isAlly ? (BOARD_SIZE - 1 - m.r) : m.r;
+      score += forwardProgress * 22;
+      for (const ep of state.pieces) {
+        if (ep.owner === oppOwner && vis[ep.r][ep.c]) {
+          const dist = Math.hypot(m.r - ep.r, m.c - ep.c);
+          score += Math.max(0, 14 - dist) * 8;
+        }
+      }
+      scoredMoves.push({ move: m, target, canSee, defender, score });
+      continue;
+    }
+
     if (target && canSee) {
       const tVal = (PIECE_DEFS[target.type].cost + 3) * 14;
       const myVal = (PIECE_DEFS[piece.type].cost + 2) * 10;
@@ -885,7 +1117,7 @@ function executeSquad5BotTurn(member, piece) {
 
   scoredMoves.sort((a, b) => b.score - a.score);
 
-  const blunderRate = member.persona === "ptyr" ? 0.20 : 0.14;
+  const blunderRate = member.persona === "lilbro" ? 0 : (member.persona === "ptyr" ? 0.20 : 0.14);
   let bestAct = scoredMoves[0];
   if (scoredMoves.length > 1 && Math.random() < blunderRate) {
     const worstIdx = Math.max(1, scoredMoves.length - 1 - Math.floor(Math.random() * Math.min(2, scoredMoves.length - 1)));
@@ -968,6 +1200,7 @@ function executeSquad5BotTurn(member, piece) {
 
 document.addEventListener("DOMContentLoaded", () => {
   injectSquad5UI();
+  if (typeof renderCustomBotsRoster === "function") renderCustomBotsRoster();
   const grid = document.getElementById("board-grid");
   if (grid) {
     grid.addEventListener("contextmenu", e => {
@@ -1039,7 +1272,6 @@ handleCellClick = function(r, c) {
 
   const move = state.validMoves.find(m => m.r === r && m.c === c);
   if (move) {
-    // Player's own 1-turn highlight clears as soon as player completes their move
     squad5.allyPings = squad5.allyPings.filter(p => p.source !== "player");
     squad5.threatenedSquares = squad5.threatenedSquares.filter(s => s.source !== "player");
 
