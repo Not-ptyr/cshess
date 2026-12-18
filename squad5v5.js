@@ -147,10 +147,10 @@ const PLAYER_PING_LINES = ["Need help!", "Hey!", "Come Over!", "Guys Help"];
 if (typeof CUSTOM_BOTS !== "undefined" && !CUSTOM_BOTS.lilbro) {
   CUSTOM_BOTS.lilbro = {
     id: "lilbro",
-    name: "Ptyr's Little Brother",
+    name: "Ptyr's Lil Bro",
     elo: 450,
     rounds: 7,
-    quote: "No defense. W key only. im a birthday boy too :D",
+    quote: "No defense. W key only. Happy Birthday!",
     baseEloReward: 95,
     capElo: 1500,
     dialogues: {
@@ -395,6 +395,7 @@ function injectSquad5UI() {
     tabBtn.type = "button";
     tabBtn.id = "tab-btn-squadchat";
     tabBtn.className = "mobile-tab-btn";
+    tabBtn.style.display = "none";
     tabBtn.textContent = "💬 Squad Chat";
     tabBtn.onclick = () => switchSquad5MobileTab("squadchat");
     mobileTabBar.appendChild(tabBtn);
@@ -404,7 +405,7 @@ function injectSquad5UI() {
   if (topRow && !document.getElementById("squad-chat-panel")) {
     const chatPanel = document.createElement("div");
     chatPanel.id = "squad-chat-panel";
-    chatPanel.className = "side-panel pane-hidden-mobile";
+    chatPanel.className = "side-panel";
     chatPanel.style.display = "none";
     chatPanel.innerHTML = `
       <div class="panel-title">
@@ -432,7 +433,7 @@ function setSquad5LayoutVisible(visible) {
       topRow.style.gridTemplateColumns = "";
       chatPanel.style.display = "none";
     }
-    if (tabBtn) tabBtn.style.display = "block";
+    if (tabBtn) tabBtn.style.display = window.innerWidth < 821 ? "block" : "none";
   } else {
     topRow.style.gridTemplateColumns = "";
     chatPanel.style.display = "none";
@@ -802,7 +803,6 @@ function setupSquad5Round() {
 function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
   let type = "pawn";
   if (persona === "lilbro") {
-    // Pure offense: spends maximum available budget on the strongest attacker immediately
     if (wallet >= 18) type = "queen";
     else if (wallet >= 7) type = "bishop";
     else if (wallet >= 3) type = "rook";
@@ -825,10 +825,7 @@ function squad5BotBuySinglePiece(wallet, persona, side, slotIdx) {
   }
 
   const newWallet = wallet - PIECE_DEFS[type].cost;
-  // Lil Bro always deploys on the frontmost vanguard row (row 10 for ally, row 1 for enemy)
-  const rows = persona === "lilbro"
-    ? (side === "ally" ? [BOARD_SIZE - 2, BOARD_SIZE - 1] : [1, 0])
-    : (side === "ally" ? [BOARD_SIZE - 2, BOARD_SIZE - 1] : [1, 0]);
+  const rows = side === "ally" ? [BOARD_SIZE - 2, BOARD_SIZE - 1] : [1, 0];
   const slots = [];
   for (const r of rows) {
     for (let c = 0; c < BOARD_SIZE; c++) {
@@ -1060,7 +1057,6 @@ function executeSquad5BotTurn(member, piece) {
     const defender = target && canSee ? oppAttackGrid[m.r][m.c] : null;
     let score = Math.random() * (member.persona === "mitten" ? 1.5 : 4.0);
 
-    // PTYR'S LIL BRO: Pure blunt-force offense—takes ANY visible target immediately regardless of trade value, zero defense!
     if (member.persona === "lilbro") {
       if (target && canSee) {
         score += 1000 + (PIECE_DEFS[target.type].cost + 1) * 10;
@@ -1200,6 +1196,7 @@ function executeSquad5BotTurn(member, piece) {
 
 document.addEventListener("DOMContentLoaded", () => {
   injectSquad5UI();
+  setSquad5LayoutVisible(false);
   if (typeof renderCustomBotsRoster === "function") renderCustomBotsRoster();
   const grid = document.getElementById("board-grid");
   if (grid) {
@@ -1217,6 +1214,19 @@ document.addEventListener("DOMContentLoaded", () => {
     }, true);
   }
 });
+
+// Ensure normal 1v1 / Online / Puzzled games always hide the 5v5 Squad Comms panel
+if (typeof startGame === "function") {
+  const _s5StartGame = startGame;
+  startGame = function(modeKey) {
+    if (modeKey !== "squad5") {
+      squad5.active = false;
+      clearSquad5ChatTimers();
+      setSquad5LayoutVisible(false);
+    }
+    return _s5StartGame(modeKey);
+  };
+}
 
 const _s5RenderBoard = renderBoard;
 renderBoard = function() {
