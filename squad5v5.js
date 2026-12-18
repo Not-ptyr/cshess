@@ -141,16 +141,16 @@ const SQUAD_CALLOUTS = {
   }
 };
 
-const PLAYER_PING_LINES = ["Need help!", "Hey!", "Come Over!", "Guys Help"];
+const PLAYER_PING_LINES = ["Need help!", "Hey!", "Come Over!", "Heyo!"];
 
 // Register Ptyr's Little Brother in the Custom Bots Roster (Solo 1v1 Boss)
 if (typeof CUSTOM_BOTS !== "undefined" && !CUSTOM_BOTS.lilbro) {
   CUSTOM_BOTS.lilbro = {
     id: "lilbro",
-    name: "Ptyr's Lil Bro",
-    elo: 450,
+    name: "Ptyr's Little Brother",
+    elo: 777,
     rounds: 7,
-    quote: "No defense. W key only. Happy Birthday!",
+    quote: "No defense. W key only. it's my 7th birthday!",
     baseEloReward: 95,
     capElo: 1500,
     dialogues: {
